@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAi Build Studio</title>
+<style>
+  body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f5f7fa;color:#1c2733;
+       display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .card{background:#fff;border-radius:12px;padding:32px 40px;max-width:520px;
+        box-shadow:0 2px 12px rgba(0,0,0,.08);text-align:center}
+  h1{margin:0 0 8px;font-size:24px}
+  p{line-height:1.5;margin:8px 0}
+  .small{color:#5b6b7b;font-size:13px}
+</style>
+</head>
+<body>
+<div class="card" id="root">
+  <h1>UAi Build Studio</h1>
+  <p>Open UAi Build Studio from inside UnifiedAI.</p>
+  <p class="small">Sign in to UnifiedAI and use the Build Studio link in the sidebar.</p>
+</div>
+<script>
+  // Placeholder. The full app replaces this file.
+  // Runs only when UnifiedAI provides its host. Otherwise the message above stays.
+  if (window.uaiBuildStudioHost) {
+    document.getElementById("root").innerHTML =
+      "<h1>UAi Build Studio</h1><p>Connected to UnifiedAI.</p>" +
+      "<p class='small'>The interview and live blueprint are coming in the next release.</p>";
+  }
+</script>
+</body>
+</html>

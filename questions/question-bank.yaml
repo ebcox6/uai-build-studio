@@ -26,11 +26,16 @@ questions:
 
   - id: q02
     section: outcome
-    prompt: "When this is working, what is different for you? What do you stop doing?"
+    prompt: "Once this is set up, what will be easier for you?"
+    help: "Describe the part of the work you'd no longer do by hand, or the result you'd get that you don't get today."
     input: text
     maps_to: whatChanges
-    vague_if: ["saves time", "easier", "faster", "better"]
-    follow_up: "Which part of your day gets shorter, and what would you do with that time?"
+    examples:
+      - "I won't have to copy calendar events and email updates into the newsletter myself."
+      - "I'll have a draft ready every Monday morning instead of writing one from scratch."
+      - "Questions get answered the same way every time, without me looking things up."
+    vague_if: ["saves time", "faster", "better", "more efficient"]
+    follow_up: "Can you give one specific example, like a task you'd skip or a result you'd get each week?"
 
   - id: q03
     section: today

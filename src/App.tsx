@@ -6,6 +6,11 @@ import MyRequestsView from "./views/MyRequestsView";
 import QueueView from "./views/QueueView";
 
 type Tab = "design" | "mine" | "queue";
+const LOGO = `${import.meta.env.BASE_URL}uai-logo.png`;
+
+function Logo({ className }: { className: string }) {
+  return <img src={LOGO} alt="UAi by i-Tech" className={className} onError={(e) => { e.currentTarget.style.display = "none"; }} />;
+}
 
 export default function App() {
   const [mode, setMode] = useState<HostMode | "loading">("loading");
@@ -20,33 +25,24 @@ export default function App() {
       setMode(resolved.mode);
       setHost(resolved.host);
       if (resolved.host) {
-        try {
-          setUser(await resolved.host.getUser());
-        } catch {
-          setError("We could not load your UAi profile. Refresh the page or contact i-Tech Support.");
-        }
+        try { setUser(await resolved.host.getUser()); }
+        catch { setError("We could not load your UAi profile. Refresh the page or contact i-Tech Support."); }
       }
     })();
   }, []);
 
-  if (mode === "loading") {
+  if (mode === "loading" || mode === "locked" || !host) {
     return (
       <div className="center-screen">
         <div className="locked">
-          <h1>UAi Build Studio</h1>
-          <p className="muted">Loading</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (mode === "locked" || !host) {
-    return (
-      <div className="center-screen">
-        <div className="locked">
-          <h1>UAi Build Studio</h1>
-          <p>Open UAi Build Studio from inside UnifiedAI.</p>
-          <p className="muted small">Sign in to UnifiedAI and use the Build Studio link in the sidebar.</p>
+          <Logo className="locked-logo" />
+          <h1>Build Studio</h1>
+          {mode === "loading" ? <p className="muted">Loading</p> : (
+            <>
+              <p>Open UAi Build Studio from inside UnifiedAI.</p>
+              <p className="muted small">Sign in to UnifiedAI and use the Build Studio link in the sidebar.</p>
+            </>
+          )}
         </div>
       </div>
     );
@@ -61,40 +57,22 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">UAi</span> Build Studio
-        </div>
+        <div className="brand"><Logo className="brand-logo" /><span className="brand-name">Build Studio</span></div>
         <nav className="tabs" aria-label="Build Studio sections">
-          {tabs
-            .filter((t) => t.show)
-            .map((t) => (
-              <button
-                key={t.id}
-                className={`tab${tab === t.id ? " active" : ""}`}
-                aria-current={tab === t.id ? "page" : undefined}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+          {tabs.filter((t) => t.show).map((t) => (
+            <button key={t.id} className={`tab${tab === t.id ? " active" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
+          ))}
         </nav>
         <div className="who">{user ? `${user.name} · ${user.orgName}` : ""}</div>
       </header>
-
-      {mode === "demo" && (
-        <div className="demo-banner">
-          Demo mode. This version uses sample data, and nothing you enter is sent to i-Tech.
-        </div>
-      )}
+      {mode === "demo" && <div className="demo-banner">Demo mode. This version uses sample data, and nothing you enter is sent to i-Tech.</div>}
       {error && <div className="error">{error}</div>}
-
       <main className="content">
-        {tab === "design" && <DesignView user={user} />}
+        {tab === "design" && <DesignView user={user} host={host} onOpenRequests={() => setTab("mine")} />}
         {tab === "mine" && <MyRequestsView host={host} />}
         {tab === "queue" && user?.isItechAdmin && <QueueView host={host} />}
       </main>
-
-      <footer className="footer">i-Tech Support · UAi Build Studio · Version 0.6 (Part 1 of 6)</footer>
+      <footer className="footer">i-Tech Support · UAi Build Studio · Version 0.9 (Parts 1 to 4 of 6)</footer>
     </div>
   );
 }

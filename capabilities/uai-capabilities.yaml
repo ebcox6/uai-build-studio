@@ -1,0 +1,88 @@
+version: 1
+
+components:
+  - id: prompt
+    name: Saved prompt
+    what: "A reusable prompt saved for quick use."
+    build_it_for_me: unknown
+  - id: vault
+    name: Knowledge Vault
+    what: "Documents the assistant answers from, with vault instructions."
+    build_it_for_me: unknown
+  - id: project
+    name: Project
+    what: "A workspace with its own instructions and files."
+    build_it_for_me: unknown
+  - id: skill
+    name: Skill
+    what: "Saved instructions the assistant applies when a request matches."
+    build_it_for_me: unknown
+    fallback: "Generate a SKILL.md zip and submit it for admin approval"
+    source: "UAi knowledge article 77-skills-and-scheduled-tasks-admin.md"
+  - id: scheduled_task
+    name: Scheduled task
+    what: "A prompt that runs on a schedule or when something changes, with results in the Scheduled results inbox."
+    build_it_for_me: unknown
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+  - id: saved_tool
+    name: Saved tool
+    what: "A saved artifact (page or app) with shared data, personal data and entries."
+    build_it_for_me: unknown
+    source: "UAi knowledge article 21-saved-artifacts-library.md"
+  - id: connector
+    name: Connector
+    what: "A connected app the assistant can read from or act in."
+    build_it_for_me: false
+  - id: image_studio
+    name: Image Studio
+    what: "Image generation and editing."
+    build_it_for_me: unknown
+
+limits:
+  - id: task_prompt_chars
+    value: 8000
+    applies_to: scheduled_task
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+    last_verified: 2026-11-12
+  - id: saved_tools_per_task
+    value: 5
+    applies_to: scheduled_task
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+    last_verified: 2026-11-12
+  - id: org_runs_per_day_default
+    value: 50
+    applies_to: scheduled_task
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+    last_verified: 2026-11-12
+  - id: change_triggered_runs_per_day
+    value: 24
+    applies_to: scheduled_task
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+    last_verified: 2026-11-12
+  - id: office_files_in_scheduled_runs
+    value: false
+    note: "Word, PowerPoint and PDF builds are not available in scheduled runs."
+    source: "UAi knowledge article 32-scheduled-tasks.md"
+    last_verified: 2026-11-12
+  - id: ai_calls_per_user_per_day
+    value: 200
+    approximate: true
+    applies_to: saved_tool
+    source: "UAi saved-artifact host API documentation"
+    last_verified: 2026-12-08
+  - id: entry_size_kb
+    value: 64
+    applies_to: saved_tool
+    source: "UAi saved-artifact host API documentation"
+    last_verified: 2026-12-08
+  - id: entries_per_artifact
+    value: 10000
+    applies_to: saved_tool
+    note: "Relevant if the Build Queue is built on artifact entries."
+    source: "UAi saved-artifact host API documentation"
+    last_verified: 2026-12-08
+  - id: shared_document_kb
+    value: 512
+    applies_to: saved_tool
+    source: "UAi saved-artifact host API documentation"
+    last_verified: 2026-12-08

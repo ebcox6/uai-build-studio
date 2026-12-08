@@ -1,0 +1,40 @@
+version: 1
+# uai_status records what UAi offers. Whether a user has it connected is checked at run time with listConnectedApps().
+# Blueprint statuses: connected | available_not_enabled | exists_externally | workaround | custom_required | unknown
+
+systems:
+  - system: "Microsoft 365 (Outlook mail, calendar, OneDrive and SharePoint files)"
+    uai_status: available
+    can: ["Read mail", "Read calendar", "Read files", "Save email drafts"]
+    cannot: ["Send mail"]
+    source: "UAi host API documentation"
+    last_verified: 2026-12-08
+  - system: "Shared mailboxes"
+    uai_status: unknown
+    verify: "Confirm whether the Microsoft 365 connector reads shared mailboxes."
+  - system: "Teams"
+    uai_status: unknown
+    verify: "Confirm read and post support."
+  - system: "GitHub"
+    uai_status: available
+    can: ["Search code and repositories", "Read files", "List commits, branches, releases and tags"]
+    cannot: ["Create repositories", "Write files"]
+    note: "Read-only tools enabled as of last check."
+    source: "UAi GitHub connector tool list"
+    last_verified: 2026-12-08
+  - system: "ConnectWise"
+    uai_status: unknown
+    verify: "Confirm connector availability and which tools read or write."
+  - system: "Acumatica"
+    uai_status: unknown
+    verify: "Confirm connector availability per client organization and which tools read or write."
+  - system: "Student information system"
+    uai_status: unknown
+    verify: "Varies by district. Research per request."
+  - system: "Learning management system"
+    uai_status: unknown
+    verify: "Varies by district. Research per request."
+  - system: "The web"
+    uai_status: available
+    note: "Web search and page reading in chat."
+    verify: "Confirm availability in scheduled runs."

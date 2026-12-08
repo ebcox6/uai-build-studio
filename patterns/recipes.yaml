@@ -1,0 +1,283 @@
+version: 1
+# Client-safe starter recipes. No client names, no estimates.
+# expected_tier is the calibration target for scoring/tier-rules.yaml.
+# provisional: true means the tier is not final until the ERP team reviews it.
+
+recipes:
+  - id: three-way-match
+    title: "Three-way match: purchase order, receipt and bill"
+    function: Purchasing and procurement
+    type: Built-in feature
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Purchasing and AP in use in the ERP", "Clean vendor and item records"]
+    industries: ["Distribution and wholesale", "Manufacturing"]
+    components: []
+    expected_tier: R
+    referral_to: ERP team
+    provisional: true
+
+  - id: bank-reconciliation
+    title: "Bank reconciliation"
+    function: Finance and accounting
+    type: Built-in feature
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Bank feed connected to the ERP"]
+    industries: ["All"]
+    components: []
+    expected_tier: R
+    referral_to: ERP team
+    provisional: true
+
+  - id: bid-quote-package
+    title: "Bid quote package built and sent from the ERP"
+    function: Sales, estimating, and quoting
+    type: Built-in feature
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["Current pricing and item data in the ERP", "Agreed owner for drawings"]
+    industries: ["Manufacturing"]
+    components: []
+    expected_tier: R
+    referral_to: ERP team
+    provisional: true
+
+  - id: invoice-review
+    title: "Invoice review before posting"
+    function: Finance and accounting
+    type: AI
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Sample invoices", "AP access rules", "An approved AI tool under the AI use policy"]
+    industries: ["All"]
+    components: [skill, connector, project]
+    expected_tier: 3
+    raises_tier: ["Posting to the ERP: Tier 4"]
+    provisional: true
+
+  - id: erp-help-assistant
+    title: "ERP troubleshooting assistant"
+    function: Admin and knowledge
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["Curated help content and internal how-tos", "An approved AI workspace"]
+    industries: ["Any ERP client"]
+    components: [vault, project]
+    expected_tier: 3
+    raises_tier: ["Creating support tickets automatically: Tier 4"]
+
+  - id: concept-images
+    title: "Concept images for the art department"
+    function: Marketing and creative
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["An approved image tool under the AI use policy", "Brand guidelines", "A rule on who owns generated images"]
+    industries: ["Any with in-house design"]
+    components: [image_studio, skill]
+    expected_tier: 2
+
+  - id: receivables-follow-up
+    title: "Receivables follow-up and mismatch flags"
+    function: Finance and accounting
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["AR aging in the ERP", "Approved reminder templates and tone"]
+    industries: ["All"]
+    components: [connector, skill, scheduled_task]
+    expected_tier: 3
+    provisional: true
+
+  - id: secure-ai-workspace
+    title: "Secure AI workspace with guardrails"
+    function: Security and governance
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["AI use policy adopted", "User list and access levels", "Agreed list of data that may and may not go in"]
+    industries: ["All"]
+    components: []
+    expected_tier: R
+    referral_to: Onboarding
+
+  - id: ai-use-policy
+    title: "AI acceptable use policy"
+    function: Security and governance
+    type: Process fix
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["A named policy owner", "A list of tools already in use"]
+    industries: ["All"]
+    components: []
+    expected_tier: R
+    referral_to: vCIO
+
+  - id: vendor-review-desk
+    title: "Vendor review desk"
+    function: Purchasing and procurement
+    type: AI
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["A vendor review checklist", "Sample packets"]
+    industries: ["All"]
+    components: [vault, skill, project]
+    expected_tier: 2
+
+  - id: new-hire-ramp
+    title: "New hire ramp"
+    function: People and HR
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["A current handbook and onboarding documents"]
+    industries: ["All"]
+    components: [vault, project, saved_tool]
+    expected_tier: 3
+    governance_flags: ["HR data"]
+
+  - id: meeting-notes
+    title: "Meeting notes to action items and follow-up"
+    function: Admin and knowledge
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["A recording consent practice", "An approved note-taking tool"]
+    industries: ["All"]
+    components: [skill]
+    expected_tier: 1
+    governance_flags: ["Recording consent"]
+
+  - id: order-status-replies
+    title: "Order status replies"
+    function: Customer service
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["ERP order data the AI tool can read", "A shared inbox"]
+    industries: ["Distribution and wholesale", "Manufacturing"]
+    components: [connector, skill, scheduled_task]
+    expected_tier: 3
+    raises_tier: ["Replying to each email as it arrives: Tier 4"]
+    provisional: true
+
+  - id: shared-inbox-triage
+    title: "Shared inbox triage"
+    function: Customer service
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["A shared mailbox in Microsoft 365", "An agreed list of categories"]
+    industries: ["All"]
+    components: [connector, skill, scheduled_task]
+    expected_tier: 2
+    raises_tier: ["Tagging or moving messages: Tier 4"]
+
+  - id: first-draft-quote
+    title: "First-draft quote from past jobs"
+    function: Sales, estimating, and quoting
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["Past quotes stored in one place", "Pricing rules written down"]
+    industries: ["Manufacturing", "Construction and precast"]
+    components: [vault, skill]
+    expected_tier: 3
+    provisional: true
+
+  - id: variance-commentary
+    title: "Month-end variance commentary"
+    function: Finance and accounting
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["Monthly financials exported the same way each month"]
+    industries: ["All"]
+    components: [skill]
+    expected_tier: 2
+    note: "Keep in chat. Word files cannot be built in scheduled runs."
+
+  - id: reorder-alerts
+    title: "Reorder alerts"
+    function: Operations and inventory
+    type: Built-in feature
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Accurate on-hand counts", "Reorder points set"]
+    industries: ["Distribution and wholesale", "Manufacturing"]
+    components: []
+    expected_tier: R
+    referral_to: ERP team
+    provisional: true
+
+  - id: single-entry-integration
+    title: "Stop keying the same data twice"
+    function: Operations and inventory
+    type: Automation
+    human_in_the_loop: "Runs on its own"
+    needs_in_place_first: ["Both systems allow integration", "An agreed system of record"]
+    industries: ["All"]
+    components: [connector]
+    expected_tier: 4
+    provisional: true
+
+  - id: daily-field-report
+    title: "Daily field report to summary"
+    function: Projects and field work
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["One consistent way to capture field notes and photos"]
+    industries: ["Construction and precast"]
+    components: [skill, project]
+    expected_tier: 2
+    raises_tier: ["Pulling texts from phones automatically: Tier 4"]
+
+  - id: policy-questions
+    title: "Policy and procedure questions"
+    function: People and HR
+    type: AI
+    human_in_the_loop: "Runs on its own"
+    needs_in_place_first: ["Current policies in one place", "HR reviews answers for the first month"]
+    industries: ["All"]
+    components: [vault, project]
+    expected_tier: 2
+
+  - id: job-descriptions
+    title: "Job descriptions and interview guides"
+    function: People and HR
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["A role brief", "An approved AI tool"]
+    industries: ["All"]
+    components: [skill]
+    expected_tier: 1
+
+  - id: contract-comparison
+    title: "Contract and document comparison"
+    function: Admin and knowledge
+    type: AI
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Standard terms written down", "Legal sign-off on using AI for this"]
+    industries: ["All"]
+    components: [vault, skill]
+    expected_tier: 2
+    governance_flags: ["Legal sign-off"]
+
+  - id: leadership-summary
+    title: "Weekly leadership summary"
+    function: Leadership reporting
+    type: AI
+    human_in_the_loop: "Drafts, person approves"
+    needs_in_place_first: ["An agreed list of measures", "Reports that export reliably"]
+    industries: ["All"]
+    components: [scheduled_task, skill, connector]
+    expected_tier: 3
+    raises_tier: ["Sources without connectors: Tier 4"]
+
+  - id: shadow-ai-check
+    title: "Shadow AI check"
+    function: Security and governance
+    type: Process fix
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Willingness to ask staff openly, without penalty"]
+    industries: ["All"]
+    components: []
+    expected_tier: R
+    referral_to: vCIO
+
+  - id: purchase-approval-routing
+    title: "Purchase approval routing"
+    function: Purchasing and procurement
+    type: Built-in feature
+    human_in_the_loop: "Flags, person decides"
+    needs_in_place_first: ["Approval rules agreed and written down"]
+    industries: ["All"]
+    components: []
+    expected_tier: R
+    referral_to: ERP team
+    provisional: true

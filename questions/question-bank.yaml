@@ -1,0 +1,149 @@
+version: 1
+checkpoints_after: [q04, q09, q14]   # "Here's what I heard. Is this right?"
+calls_per_answer: 1                   # one AI call checks vagueness and updates the blueprint
+
+questions:
+  - id: q00
+    section: start
+    prompt: "What area of work is this for?"
+    input: choice
+    options_from:
+      business: catalog.functions
+      school: school-overrides.functions
+    maps_to: function
+
+  - id: q01
+    section: start
+    prompt: "In one sentence, what do you want help with?"
+    help: "Think of an agent, a task that runs for you, or an automation."
+    examples:
+      business:
+        - "Pull my open tickets every morning and flag anything past SLA"
+        - "Draft payment reminders for overdue invoices"
+    input: text
+    maps_to: task
+    after: recipe_match
+
+  - id: q02
+    section: outcome
+    prompt: "When this is working, what is different for you? What do you stop doing?"
+    input: text
+    maps_to: whatChanges
+    vague_if: ["saves time", "easier", "faster", "better"]
+    follow_up: "Which part of your day gets shorter, and what would you do with that time?"
+
+  - id: q03
+    section: today
+    prompt: "Walk me through how you do this today, step by step."
+    input: text
+    maps_to: today
+    vague_if: { steps_less_than: 3 }
+    follow_up: "What happens right before the first step, and right after the last one?"
+
+  - id: q04
+    section: trigger
+    prompt: "When should this happen?"
+    input: choice
+    options: ["When I ask for it", "On a schedule", "When something new arrives or changes"]
+    maps_to: trigger.kind
+    branches:
+      "On a schedule": "Which days, what time, and which time zone?"
+      "When something new arrives or changes": "What arrives or changes, and where?"
+
+  - id: q05
+    section: inputs
+    prompt: "Where does the information come from?"
+    input: multi_choice
+    options:
+      business: ["Outlook email", "Calendar", "OneDrive or SharePoint files", "Teams",
+                 "ConnectWise", "Acumatica", "Files I upload", "The web", "Something else"]
+    maps_to: inputs[].system
+    after: connector_research
+
+  - id: q06
+    section: inputs
+    prompt: "For each source, which items exactly?"
+    help: "For example: one inbox folder, one ticket board, invoices over 30 days."
+    input: text_per_source
+    maps_to: inputs[].scope
+    vague_if: ["all", "everything", "anything"]
+    follow_up: "About how many is that per day? Is there a filter that narrows it?"
+
+  - id: q07
+    section: process
+    prompt: "What should happen with that information? What makes something important or urgent to you?"
+    input: text
+    maps_to: [process.steps, process.rules]
+    vague_if: ["analyze", "summarize", "handle", "process", "review", "look at"]
+    follow_up: "What decision does this help you make? Describe what a good result looks like."
+
+  - id: q08
+    section: process
+    prompt: "What does the information look like?"
+    help: "List the fields or parts (sender, subject, ticket number, amount). An example is optional."
+    input: text_or_upload
+    required: false
+    maps_to: inputs[].shape
+    note: "Structure is enough. Real values are gathered at build time."
+
+  - id: q09
+    section: output
+    prompt: "What should come out, where should it go, and who reads it?"
+    input: structured
+    fields: [format, destination, audience, length]
+    destination_options: ["In the chat", "Email draft", "Teams", "A document",
+                          "A dashboard or tracker", "Scheduled results inbox"]
+    maps_to: output
+
+  - id: q10
+    section: actions
+    prompt: "Should it only read and prepare drafts, or also make changes for you?"
+    input: choice
+    options: ["Read only", "Prepare drafts for me", "Make changes (send, update or create records)"]
+    maps_to: actions.level
+    branches:
+      "Make changes (send, update or create records)": "In which systems, and what exactly changes?"
+
+  - id: q11
+    section: review
+    prompt: "How much should a person stay involved?"
+    input: choice
+    options: ["Drafts, person approves", "Flags, person decides", "Runs on its own"]
+    maps_to: humanInTheLoop
+    follow_up: "Who reviews it, and before what point?"
+
+  - id: q12
+    section: sensitivity
+    prompt: "Does this involve any of the following?"
+    input: multi_choice
+    options: ["Client information", "Financial", "HR or personnel", "Health", "Student", "None of these"]
+    maps_to: sensitivity.categories
+
+  - id: q13
+    section: value
+    prompt: "How often do you do this, how long does it take each time, and how many people do it?"
+    input: structured
+    fields: [perWeek, minutesEach, people]
+    maps_to: internal.roi            # stored on the queue item only, never shown back
+
+  - id: q14
+    section: success
+    prompt: "Give one real example where you would say, 'Yes, that's exactly right.'"
+    input: text
+    maps_to: acceptanceTest
+
+  - id: q15
+    section: success
+    prompt: "Is there a date you need this by?"
+    input: date
+    required: false
+    maps_to: neededBy
+
+technical_section:                    # shown only when the score reaches Tier 3 or higher
+  - { id: t01, prompt: "Roughly how many items does this handle per day?" }
+  - { id: t02, prompt: "When it can't decide, what should happen?" }
+  - { id: t03, prompt: "Which system holds the official version of this information?" }
+  - { id: t04, prompt: "Is this just for you, or will others on your team use it?" }
+
+after_submit:
+  message: "Your request is in. Track it any time under My requests."

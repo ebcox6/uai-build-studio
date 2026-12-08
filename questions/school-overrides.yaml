@@ -1,0 +1,47 @@
+version: 1
+applies_when: 'requester.orgType == "school"'
+
+functions:
+  - Instruction and classroom
+  - Student services
+  - Front office and communications
+  - Administration and reporting
+  - Facilities and operations
+  - Technology
+
+overrides:
+  q01:
+    examples:
+      - "Summarize parent emails each afternoon and draft replies"
+      - "Turn my lesson notes into a weekly family newsletter"
+  q05:
+    options: ["Outlook email", "Calendar", "OneDrive or SharePoint files", "Teams",
+              "Student information system", "Learning management system",
+              "Files I upload", "The web", "Something else"]
+  q12:
+    help: "Student information includes names, grades, attendance, discipline records, and IEP or 504 details."
+
+examples_by_function:
+  Instruction and classroom:
+    - "Draft differentiated versions of a reading passage"
+    - "Turn my unit plan into a weekly family update"
+  Student services:
+    - "Prepare a summary of counseling referrals for our weekly meeting"
+    - "Draft parent letters about upcoming testing"
+  Front office and communications:
+    - "Sort the main inbox each morning and draft replies to common questions"
+    - "Turn the events calendar into a weekly announcement"
+  Administration and reporting:
+    - "Draft a monthly board update from attendance and budget exports"
+    - "Compare a vendor contract against our standard terms"
+  Facilities and operations:
+    - "Summarize open maintenance requests by building every Monday"
+    - "Draft the weekly bus and facilities schedule notice"
+  Technology:
+    - "Pull open help desk tickets and flag anything older than three days"
+    - "Answer staff questions from our device and account guides"
+
+governance:
+  student_data:
+    flag: student_data
+    note: "Student data adds a governance review and sets a minimum tier when data moves between systems."

@@ -9,6 +9,7 @@ import { parseSchedule } from "../interview/schedule";
 import { displayAnswer } from "../interview/engine";
 import type { RecipeMatch } from "./recipes";
 import type { TierResult } from "./scoring";
+import { estimate } from "./estimates";
 
 const HITL: HumanInTheLoop[] = ["Drafts, person approves", "Flags, person decides", "Runs on its own"];
 const SENS_MAP: Record<string, string> = {

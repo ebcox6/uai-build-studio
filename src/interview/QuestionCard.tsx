@@ -1,7 +1,8 @@
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import type { Answer, Step } from "../../schema/draft";
 import { SECTION_LABELS, type Question } from "./bank";
 import { FIELD_LABELS, NUMBER_FIELDS, OPTIONAL_FIELDS, OTHER_PREFIX, displayAnswer } from "./engine";
+import { SCHEDULE_DAYS, SCHEDULE_TIMES, TIMEZONES, defaultTimezone, formatSchedule, parseSchedule } from "./schedule";
 
 const NONE = "None of these";
 const OTHER = "Something else";
@@ -13,26 +14,44 @@ interface Props {
 
 export default function QuestionCard(p: Props) {
   const { question: q, step, stored: s } = p;
-  const kind = step.kind === "main" ? q.input : "text";
+  const branchInput = step.kind === "branch" ? q.branchInputs[String(p.mainAnswer)] : undefined;
+  const kind: string = step.kind === "main" ? q.input : branchInput === "schedule" ? "schedule" : "text";
   const prompt = step.kind === "branch" ? q.branches[String(p.mainAnswer)] ?? q.prompt
     : step.kind === "followup" ? q.followUp ?? q.prompt : q.prompt;
+
+  const initRecord: Record<string, string> = s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  const initSched = parseSchedule(typeof s === "string" ? s : "");
 
   const [text, setText] = useState(typeof s === "string" ? s : "");
   const [multi, setMulti] = useState<string[]>(Array.isArray(s) ? s.map((v) => (v.startsWith(OTHER_PREFIX) ? OTHER : v)) : []);
   const [other, setOther] = useState(Array.isArray(s) ? s.find((v) => v.startsWith(OTHER_PREFIX))?.slice(OTHER_PREFIX.length) ?? "" : "");
-  const [record, setRecord] = useState<Record<string, string>>(s && typeof s === "object" && !Array.isArray(s) ? s : {});
+  const [record, setRecord] = useState<Record<string, string>>(initRecord);
+  const [customField, setCustomField] = useState<Record<string, boolean>>(() => {
+    const out: Record<string, boolean> = {};
+    Object.entries(q.fieldOptions).forEach(([k, opts]) => {
+      const v = initRecord[k];
+      if (v && !opts.includes(v)) out[k] = true;
+    });
+    return out;
+  });
+  const [days, setDays] = useState(initSched.days ?? "");
+  const [time, setTime] = useState(initSched.time ?? "8:00 AM");
+  const [zone, setZone] = useState(initSched.timezone ?? defaultTimezone());
   const [fileNote, setFileNote] = useState("");
+  const textRef = useRef<HTMLTextAreaElement>(null);
 
   const keys = kind === "text_per_source" ? p.sources : q.fields;
   const filled = (k: string) => (record[k] ?? "").trim() !== "";
   const valid =
     kind === "choice" ? q.options.includes(text)
     : kind === "multi_choice" ? multi.length > 0 && (!multi.includes(OTHER) || other.trim() !== "")
+    : kind === "schedule" ? days !== "" && time !== "" && zone !== ""
     : kind === "text_per_source" || kind === "structured"
       ? keys.length > 0 && keys.every((k) => OPTIONAL_FIELDS.includes(k) || filled(k))
       : text.trim() !== "";
 
   function value(): Answer {
+    if (kind === "schedule") return formatSchedule(days, time, zone);
     if (kind === "multi_choice") return multi.map((m) => (m === OTHER ? OTHER_PREFIX + other.trim() : m));
     if (kind === "text_per_source" || kind === "structured") {
       const out: Record<string, string> = {};
@@ -44,6 +63,29 @@ export default function QuestionCard(p: Props) {
 
   function toggle(o: string) {
     setMulti((cur) => cur.includes(o) ? cur.filter((x) => x !== o) : o === NONE ? [NONE] : [...cur.filter((x) => x !== NONE), o]);
+  }
+
+  // Adds a numbered step that starts with an action word, then puts the cursor at the end.
+  function addStep(starter: string) {
+    setText((cur) => {
+      const lines = cur.split("\n").filter((l) => l.trim() !== "");
+      const prefix = lines.length ? `${cur.replace(/\s+$/, "")}\n` : "";
+      return `${prefix}${lines.length + 1}. ${starter} `;
+    });
+    requestAnimationFrame(() => {
+      const el = textRef.current;
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+  }
+
+  function pickOption(k: string, v: string) {
+    if (v === OTHER) {
+      setCustomField({ ...customField, [k]: true });
+      setRecord({ ...record, [k]: "" });
+    } else {
+      setCustomField({ ...customField, [k]: false });
+      setRecord({ ...record, [k]: v });
+    }
   }
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
@@ -58,6 +100,7 @@ export default function QuestionCard(p: Props) {
 
   const meta = step.kind === "followup" ? "A little more detail" : step.kind === "branch" ? "One more detail" : SECTION_LABELS[q.section] ?? "";
   const canSkip = step.kind === "followup" || (step.kind === "main" && !q.required);
+  const hasStarters = step.kind === "main" && q.stepStarters.length > 0;
 
   return (
     <form className="qcard" onSubmit={(e) => { e.preventDefault(); if (valid) p.onSubmit(value()); }}>
@@ -70,7 +113,9 @@ export default function QuestionCard(p: Props) {
         <div className="examples">
           <div className="small muted">Examples (click one to start from it)</div>
           <ul>{p.examples.map((ex) => (
-            <li key={ex}><button type="button" className="example-btn" onClick={() => setText(ex)}>{ex}</button></li>
+            <li key={ex}>
+              <button type="button" className="example-btn" style={{ whiteSpace: "pre-line" }} onClick={() => setText(ex)}>{ex}</button>
+            </li>
           ))}</ul>
         </div>
       )}
@@ -97,8 +142,47 @@ export default function QuestionCard(p: Props) {
         </>
       )}
 
+      {kind === "schedule" && (
+        <div className="fields">
+          <label className="field"><span>Which days</span>
+            <select value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="">Choose one</option>
+              {SCHEDULE_DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>What time</span>
+            <select value={time} onChange={(e) => setTime(e.target.value)}>
+              {SCHEDULE_TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Time zone</span>
+            <select value={zone} onChange={(e) => setZone(e.target.value)}>
+              {TIMEZONES.map((z) => <option key={z.label} value={z.label}>{z.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {hasStarters && (
+        <div>
+          <div className="small muted">Add a step:</div>
+          <div className="options">
+            {q.stepStarters.map((st) => (
+              <button key={st} type="button" className="option" onClick={() => addStep(st)}>+ {st}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {(kind === "text" || kind === "text_or_upload") && (
-        <textarea rows={5} value={text} aria-labelledby="q-prompt" onChange={(e) => setText(e.target.value)} />
+        <textarea
+          ref={textRef}
+          rows={hasStarters ? 7 : 5}
+          value={text}
+          aria-labelledby="q-prompt"
+          placeholder={hasStarters ? "1. Find ...\n2. Sort by ...\n3. Draft ..." : ""}
+          onChange={(e) => setText(e.target.value)}
+        />
       )}
       {kind === "text_or_upload" && (
         <label className="upload">Or add a sample file (.txt, .csv, .md, .eml)
@@ -119,6 +203,23 @@ export default function QuestionCard(p: Props) {
                   <option value="">Choose one</option>
                   {q.destinationOptions.map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
+              ) : q.fieldOptions[k] ? (
+                <>
+                  <select value={customField[k] ? OTHER : record[k] ?? ""} onChange={(e) => pickOption(k, e.target.value)}>
+                    <option value="">Choose one</option>
+                    {q.fieldOptions[k].map((o) => <option key={o} value={o}>{o}</option>)}
+                    <option value={OTHER}>Something else (type it)</option>
+                  </select>
+                  {customField[k] && (
+                    <input
+                      type="text"
+                      value={record[k] ?? ""}
+                      placeholder="Describe what you want"
+                      aria-label={`${FIELD_LABELS[k] ?? k}, your own wording`}
+                      onChange={(e) => setRecord({ ...record, [k]: e.target.value })}
+                    />
+                  )}
+                </>
               ) : (
                 <input
                   type={NUMBER_FIELDS.includes(k) ? "number" : "text"}

@@ -7,6 +7,7 @@ export function promptText(bp: Blueprint): string {
   const parts: string[] = [`Help me with this: ${bp.task}.`];
   if (bp.inputs.length) parts.push("", "Use this information:", ...bp.inputs.map((i) => `- ${i.system}${i.scope ? ` (${i.scope})` : ""}`));
   if (bp.process.steps.length) parts.push("", "Do this:", ...bp.process.steps.map((s, i) => `${i + 1}. ${s}`));
+  if (bp.process.rules.length) parts.push("", "What matters most:", ...bp.process.rules.map((r) => `- ${r.then}`));
   parts.push("",
     `Give me: ${bp.output.format || "a clear result"}${bp.output.audience ? `, written for ${bp.output.audience}` : ""}${bp.output.length ? `, ${bp.output.length}` : ""}.`,
     "If anything is missing or unclear, list it at the end instead of guessing.");

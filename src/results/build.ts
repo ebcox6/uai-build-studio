@@ -5,6 +5,7 @@ import type { InternalFields } from "../../schema/queue-item";
 import { MAKE_CHANGES, type BlueprintView } from "../blueprint/derive";
 import { COMPONENT_LABELS } from "../blueprint/labels";
 import { TECHNICAL } from "../interview/bank";
+import { parseSchedule } from "../interview/schedule";
 import { displayAnswer } from "../interview/engine";
 import type { RecipeMatch } from "./recipes";
 import type { TierResult } from "./scoring";
@@ -20,6 +21,11 @@ const withMore = (main: string, more?: string) => (more ? `${main}\n\nMore detai
 
 export function splitSteps(text: string): string[] {
   return text.split(/\n+|(?<=\.)\s+|;\s*/).map((s) => s.replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim()).filter((s) => s.length > 2);
+}
+
+function scheduleFrom(raw?: string) {
+  const p = parseSchedule(raw ?? "");
+  return { days: p.days ? [p.days] : raw ? [raw] : [], time: p.time ?? "", timezone: p.timezone ?? "" };
 }
 
 export function toBlueprint(d: StudioDraft, view: BlueprintView, user: UaiUser, result: TierResult, match: RecipeMatch | null): Blueprint {
@@ -54,7 +60,7 @@ export function toBlueprint(d: StudioDraft, view: BlueprintView, user: UaiUser, 
     needsInPlaceFirst: recipe?.needs_in_place_first ?? [],
     industries: recipe?.industries ?? [],
     trigger: trigger === "On a schedule"
-      ? { kind: "schedule", schedule: { days: d.branches.q04 ? [d.branches.q04] : [], time: "", timezone: "" } }
+      ? { kind: "schedule", schedule: scheduleFrom(d.branches.q04) }
       : trigger === "When something new arrives or changes"
         ? { kind: "on_change", changeSource: d.branches.q04 }
         : { kind: "on_demand" },
@@ -63,7 +69,7 @@ export function toBlueprint(d: StudioDraft, view: BlueprintView, user: UaiUser, 
       connector: s.status === "not_needed" ? "connected" : s.status,
       source: s.status === "not_needed" ? "No connector needed" : s.note,
     })),
-    process: { steps: splitSteps([str(a.q07), d.followUps.q07 ?? ""].join("\n")), rules: [] },
+    process: { steps: splitSteps(str(a.q07)), rules: d.followUps.q07 ? [{ when: "Deciding what matters most", then: d.followUps.q07.trim() }] : [] },
     output: { format: out.format ?? "", destination: out.destination ?? "", audience: out.audience ?? "", length: out.length },
     actions: {
       level: action === MAKE_CHANGES ? "write" : action === "Prepare drafts for me" ? "draft" : "read",

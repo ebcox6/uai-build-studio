@@ -72,7 +72,7 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
     { id: "sources", qid: "q05", label: "Sources", hint: "Where the information comes from",
       text: sources.length ? sources.map((s) => s.name).join(", ") : undefined, details: [], status: status(["q05", "q06"]) },
     { id: "steps", qid: "q07", label: "Steps", hint: "What happens to it", text: steps ? clip(steps) : undefined,
-      details: compact([d.followUps.q07 && `More detail: ${clip(d.followUps.q07)}`, shape && `Information includes: ${clip(shape, 120)}`]),
+      details: compact([d.followUps.q07 && `Priority rule: ${clip(d.followUps.q07)}`, shape && `Information includes: ${clip(shape, 120)}`]),
       status: status(["q07", "q08"]) },
     { id: "output", qid: "q09", label: "Output", hint: "What comes out and where it goes", text: outputText,
       details: compact([out?.audience && `For ${out.audience}`, out?.length && `Length: ${out.length}`]), status: status(["q09"]) },

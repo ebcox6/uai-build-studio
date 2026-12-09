@@ -9,7 +9,8 @@ export const skillFileName = (bp: Blueprint) => `${slug(bp.task)}-SKILL.md`;
 
 export function triggerPhrase(bp: Blueprint): string {
   if (bp.trigger.kind === "schedule") {
-    const when = bp.trigger.schedule?.days.join(", ");
+    const sc = bp.trigger.schedule;
+    const when = sc ? [sc.days.join(", "), sc.time && `at ${sc.time}`, sc.timezone].filter(Boolean).join(" ") : "";
     return when ? `On a schedule: ${when}` : "On a schedule";
   }
   if (bp.trigger.kind === "on_change") {
@@ -45,6 +46,7 @@ export function skillMarkdown(bp: Blueprint): string {
       : bp.actions.level === "draft" ? "- Save drafts only. Never send or post anything."
       : `- Changes allowed only in: ${bp.actions.writeTargets.join(", ") || "the systems named above"}.`,
     "- Use only the sources listed above. If information is missing, say so instead of guessing.");
+bp.process.rules.forEach((r) => lines.push(`- What matters most: ${r.then}`));
   const cats = bp.sensitivity.categories.filter((c) => c !== "none");
   if (cats.length) lines.push(`- This involves ${cats.join(", ")} information. Include only what the output needs.`);
   if (bp.acceptanceTest.example) lines.push("", "## Example of a good result", bp.acceptanceTest.example);

@@ -52,8 +52,10 @@ questions:
     options: ["When I ask for it", "On a schedule", "When something new arrives or changes"]
     maps_to: trigger.kind
     branches:
-      "On a schedule": "Which days, what time, and which time zone?"
+      "On a schedule": "When should it run?"
       "When something new arrives or changes": "What arrives or changes, and where?"
+    branch_inputs:
+      "On a schedule": schedule
 
   - id: q05
     section: inputs
@@ -76,11 +78,28 @@ questions:
 
   - id: q07
     section: process
-    prompt: "What should happen with that information? What makes something important or urgent to you?"
+    prompt: "What should it do with that information, step by step?"
+    help: "List the steps in order, one per line, starting each with an action word. Use the buttons to add steps, or click an example to start from it."
     input: text
+    step_starters: ["Find", "Sort by", "Group by", "Flag anything that", "Pull out", "Total up", "Compare", "Summarize", "Draft"]
+    examples:
+      - |-
+        1. Find invoices more than 30 days past due
+        2. Sort them by amount, largest first
+        3. Flag any customer with more than one overdue invoice
+        4. Draft a reminder email for each one
+      - |-
+        1. Find open tickets assigned to me
+        2. Flag anything past its SLA or with no update in 2 days
+        3. Group them by client
+        4. Summarize each group in one or two lines
+      - |-
+        1. Find this week's events on the calendar
+        2. Pull out the date, time and location of each
+        3. Group them by day
+        4. Draft the weekly update for families
     maps_to: [process.steps, process.rules]
-    vague_if: ["analyze", "summarize", "handle", "process", "review", "look at"]
-    follow_up: "What decision does this help you make? Describe what a good result looks like."
+    follow_up: "Is there a rule for what matters most or needs attention first? For example: over $5,000, from a top client, or more than 3 days old. Skip this if there isn't one."
 
   - id: q08
     section: process
@@ -94,8 +113,12 @@ questions:
   - id: q09
     section: output
     prompt: "What should come out, where should it go, and who reads it?"
+    help: "Pick the closest match. If none fits, choose Something else and type your own."
     input: structured
     fields: [format, destination, audience, length]
+    field_options:
+      format: ["Short summary (a few sentences)", "Bulleted list", "Table", "Checklist",
+               "Written draft (email, letter or reply)", "Report or document", "Spreadsheet", "Slide deck"]
     destination_options: ["In the chat", "Email draft", "Teams", "A document",
                           "A dashboard or tracker", "Scheduled results inbox"]
     maps_to: output

@@ -14,12 +14,14 @@ interface RawQuestion {
   options?: OrgList; options_from?: unknown; examples?: OrgList; fields?: string[];
   destination_options?: string[]; required?: boolean; vague_if?: VagueRule;
   follow_up?: string; branches?: Record<string, string>; note?: string;
+  step_starters?: string[]; field_options?: Record<string, string[]>; branch_inputs?: Record<string, string>;
 }
 
 export interface Question {
   id: string; section: string; prompt: string; help?: string; input: InputKind;
   options: string[]; examples: string[]; fields: string[]; destinationOptions: string[];
   required: boolean; vagueIf?: VagueRule; followUp?: string; branches: Record<string, string>; note?: string;
+  stepStarters: string[]; fieldOptions: Record<string, string[]>; branchInputs: Record<string, string>;
 }
 
 interface SchoolOverrides {
@@ -68,6 +70,7 @@ export function loadQuestions(org: OrgType): Question[] {
       id: q.id, section: q.section, prompt: q.prompt, help: q.help, input: q.input, options,
       examples: pick(q.examples, org), fields: q.fields ?? [], destinationOptions: q.destination_options ?? [],
       required: q.required !== false, vagueIf: q.vague_if, followUp: q.follow_up, branches: q.branches ?? {}, note: q.note,
+      stepStarters: q.step_starters ?? [], fieldOptions: q.field_options ?? {}, branchInputs: q.branch_inputs ?? {},
     };
   });
 }

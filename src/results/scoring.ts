@@ -29,7 +29,7 @@ export const REFERRAL_PHRASE: Record<Referral, string> = {
 };
 
 const SENSITIVE = ["Financial", "HR or personnel", "Health", "Student"];
-const OFFICE_FILE_RE = /\b(word|powerpoint|pdf|docx|pptx|slides?|deck)\b/i;
+const OFFICE_FILE_RE = /\b(word|powerpoint|pdf|docx|pptx|xlsx|slides?|deck|document|spreadsheet)\b/i;
 type Level = 1 | 2 | 3 | 4;
 
 const band = (p: number): Level => (p <= 1 ? 1 : p <= 3 ? 2 : p <= 5 ? 3 : 4);

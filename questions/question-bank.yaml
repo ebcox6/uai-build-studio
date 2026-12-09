@@ -149,9 +149,14 @@ questions:
 
   - id: q13
     section: value
-    prompt: "How often do you do this, how long does it take each time, and how many people do it?"
+    prompt: "How often does this come up, and how long does it take?"
+    help: "Rough estimates are fine. Pick the closest match."
     input: structured
     fields: [perWeek, minutesEach, people]
+    field_options:
+      perWeek: ["Less than once a week", "About once a week", "2 to 3 times a week", "About once a day", "Several times a day", "Not sure"]
+      minutesEach: ["Under 5 minutes", "5 to 15 minutes", "15 to 30 minutes", "30 minutes to 1 hour", "1 to 2 hours", "More than 2 hours", "Not sure"]
+      people: ["Just me", "2 to 3 people", "4 to 10 people", "More than 10 people", "Not sure"]
     maps_to: internal.roi            # stored on the queue item only, never shown back
 
   - id: q14

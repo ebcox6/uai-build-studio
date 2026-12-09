@@ -5,7 +5,7 @@ export const OTHER_PREFIX = "Other: ";
 export const SOURCE_QUESTION = "q05";
 export const FIELD_LABELS: Record<string, string> = {
   format: "Format", destination: "Where it goes", audience: "Who reads it", length: "Length (optional)",
-  perWeek: "Times per week", minutesEach: "Minutes each time", people: "People who do this",
+  perWeek: "How often", minutesEach: "How long each time", people: "People who do this",
 };
 export const NUMBER_FIELDS = ["perWeek", "minutesEach", "people"];
 export const OPTIONAL_FIELDS = ["length"];

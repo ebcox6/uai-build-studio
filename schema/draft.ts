@@ -20,4 +20,7 @@ export interface StudioDraft {
   technical?: Record<string, string>;
   submitted?: { id: string; kind: "Build" | "Referral" | "Approval" | "Built"; at: string };
   states?: StateMark[];
+  unknowns?: string[];
+  assumed?: string[];
+  later?: string[];
 }

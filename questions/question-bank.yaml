@@ -1,6 +1,6 @@
 version: 1
-checkpoints_after: [q04, q09, q14]   # "Here's what I heard. Is this right?"
-calls_per_answer: 1                   # one AI call checks vagueness and updates the blueprint
+checkpoints_after: [q14]              # one "Here's how I understood it" check before the result
+# depth: light (always asked) | standard | deep. Build Studio picks the depth from the answers so far.
 
 questions:
   - id: q00
@@ -15,7 +15,7 @@ questions:
   - id: q01
     section: start
     prompt: "In one sentence, what do you want help with?"
-    help: "Think of an agent, a task that runs for you, or an automation."
+    help: "Think of an agent, a task that runs for you, or an automation. If you have several ideas, list them and we'll pick one to start."
     examples:
       business:
         - "Pull my open tickets every morning and flag anything past SLA"
@@ -39,17 +39,17 @@ questions:
 
   - id: q03
     section: today
+    depth: deep
     prompt: "Walk me through how you do this today, step by step."
     input: text
     maps_to: today
-    vague_if: { steps_less_than: 3 }
-    follow_up: "What happens right before the first step, and right after the last one?"
 
   - id: q04
     section: trigger
     prompt: "When should this happen?"
     input: choice
     options: ["When I ask for it", "On a schedule", "When something new arrives or changes"]
+    recommend: "When I ask for it"
     maps_to: trigger.kind
     branches:
       "On a schedule": "When should it run?"
@@ -60,6 +60,7 @@ questions:
   - id: q05
     section: inputs
     prompt: "Where does the information come from?"
+    help: "Pick every place. If a system isn't listed, choose Something else and name it."
     input: multi_choice
     options:
       business: ["Outlook email", "Calendar", "OneDrive or SharePoint files", "Teams",
@@ -69,6 +70,7 @@ questions:
 
   - id: q06
     section: inputs
+    depth: standard
     prompt: "For each source, which items exactly?"
     help: "For example: one inbox folder, one ticket board, invoices over 30 days."
     input: text_per_source
@@ -79,7 +81,7 @@ questions:
   - id: q07
     section: process
     prompt: "What should it do with that information, step by step?"
-    help: "List the steps in order, one per line, starting each with an action word. Use the buttons to add steps, or click an example to start from it."
+    help: "List the steps in order, one per line, starting each with an action word. Use the buttons to add steps."
     input: text
     step_starters: ["Find", "Sort by", "Group by", "Flag anything that", "Pull out", "Total up", "Compare", "Summarize", "Draft"]
     examples:
@@ -99,16 +101,15 @@ questions:
         3. Group them by day
         4. Draft the weekly update for families
     maps_to: [process.steps, process.rules]
-    follow_up: "Is there a rule for what matters most or needs attention first? For example: over $5,000, from a top client, or more than 3 days old. Skip this if there isn't one."
 
   - id: q08
     section: process
+    depth: deep
     prompt: "What does the information look like?"
-    help: "List the fields or parts (sender, subject, ticket number, amount). An example is optional."
+    help: "List the fields or parts (sender, subject, ticket number, amount). Use made-up values if you add an example."
     input: text_or_upload
     required: false
     maps_to: inputs[].shape
-    note: "Structure is enough. Real values are gathered at build time."
 
   - id: q09
     section: output
@@ -118,7 +119,8 @@ questions:
     fields: [format, destination, audience, length]
     field_options:
       format: ["Short summary (a few sentences)", "Bulleted list", "Table", "Checklist",
-               "Written draft (email, letter or reply)", "Report or document", "Spreadsheet", "Slide deck"]
+               "Written draft (email, letter or reply)", "Social media post or reply", "Report or document", "Spreadsheet", "Slide deck"]
+      audience: ["Just me", "My team", "My manager or leadership", "Customers or clients", "Parents or families", "The public"]
     destination_options: ["In the chat", "Email draft", "Teams", "A document",
                           "A dashboard or tracker", "Scheduled results inbox"]
     maps_to: output
@@ -128,6 +130,7 @@ questions:
     prompt: "Should it only read and prepare drafts, or also make changes for you?"
     input: choice
     options: ["Read only", "Prepare drafts for me", "Make changes (send, update or create records)"]
+    recommend: "Prepare drafts for me"
     maps_to: actions.level
     branches:
       "Make changes (send, update or create records)": "In which systems, and what exactly changes?"
@@ -137,8 +140,8 @@ questions:
     prompt: "How much should a person stay involved?"
     input: choice
     options: ["Drafts, person approves", "Flags, person decides", "Runs on its own"]
+    recommend: "Drafts, person approves"
     maps_to: humanInTheLoop
-    follow_up: "Who reviews it, and before what point?"
 
   - id: q12
     section: sensitivity
@@ -149,6 +152,7 @@ questions:
 
   - id: q13
     section: value
+    depth: standard
     prompt: "How often does this come up, and how long does it take?"
     help: "Rough estimates are fine. Pick the closest match."
     input: structured
@@ -159,20 +163,22 @@ questions:
       people: ["Just me", "2 to 3 people", "4 to 10 people", "More than 10 people", "Not sure"]
     maps_to: internal.roi            # stored on the queue item only, never shown back
 
-  - id: q14
-    section: success
-    prompt: "Give one real example where you would say, 'Yes, that's exactly right.'"
-    input: text
-    maps_to: acceptanceTest
-
   - id: q15
     section: success
+    depth: deep
     prompt: "Is there a date you need this by?"
     input: date
     required: false
     maps_to: neededBy
 
-technical_section:                    # shown only when the score reaches Tier 3 or higher
+  - id: q14
+    section: success
+    prompt: "Describe one result you'd be happy with."
+    help: "A sentence is enough. If you're not sure yet, choose Not sure and the i-Tech team will help you decide."
+    input: text
+    maps_to: acceptanceTest
+
+technical_section:                    # shown only when i-Tech builds it
   - { id: t01, prompt: "Roughly how many items does this handle per day?" }
   - { id: t02, prompt: "When it can't decide, what should happen?" }
   - { id: t03, prompt: "Which system holds the official version of this information?" }

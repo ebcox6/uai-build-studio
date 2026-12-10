@@ -7,9 +7,9 @@ import { COMPONENT_LABELS } from "../blueprint/labels";
 import { TECHNICAL } from "../interview/bank";
 import { parseSchedule } from "../interview/schedule";
 import { displayAnswer } from "../interview/engine";
+import { estimate } from "./estimates";
 import type { RecipeMatch } from "./recipes";
 import type { TierResult } from "./scoring";
-import { estimate } from "./estimates";
 
 const HITL: HumanInTheLoop[] = ["Drafts, person approves", "Flags, person decides", "Runs on its own"];
 const SENS_MAP: Record<string, string> = {
@@ -95,7 +95,7 @@ export function toBlueprint(d: StudioDraft, view: BlueprintView, user: UaiUser, 
 // i-Tech only. Never shown to the requester.
 export function toInternal(d: StudioDraft, result: TierResult): InternalFields {
   const v = rec(d.answers.q13);
-  const n = (k: string) => { const x = Number(v[k]); return Number.isFinite(x) && x > 0 ? x : 0; };
+  const n = (k: string) => estimate(v[k]);
   const perWeek = n("perWeek"), minutesEach = n("minutesEach"), people = n("people");
   const hoursPerYear = Math.round(((perWeek * minutesEach * people * 52) / 60) * 10) / 10;
   const effort = result.tier === 4 ? "Program" : result.tier === 3 || result.tier === "R" ? "Project" : "Quick win";

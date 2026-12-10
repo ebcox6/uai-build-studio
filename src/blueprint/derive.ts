@@ -4,6 +4,7 @@ import type { Answer, StudioDraft } from "../../schema/draft";
 import { CHECKPOINTS, QUESTION_LABELS, type Question } from "../interview/bank";
 import { displayAnswer, isConfirmed, sourcesFrom } from "../interview/engine";
 import { resolveSource, type SourceStatus } from "./connectors";
+import { detectSystems } from "./detect";
 
 export type FlowId = "trigger" | "sources" | "steps" | "output" | "review";
 export interface FlowBox { id: FlowId; qid: string; label: string; hint: string; text?: string; details: string[]; status: Confidence; }
@@ -16,7 +17,7 @@ export interface BlueprintView {
 }
 
 export const MAKE_CHANGES = "Make changes (send, update or create records)";
-const KNOWLEDGE_RE = /\b(answers?|questions?|polic(y|ies)|handbook|guides?|procedures?|manuals?|how-?tos?|standard terms|checklists?|reference)\b/i;
+const KNOWLEDGE_RE = /\b(answers?|questions?|polic(y|ies)|handbook|guides?|guidelines?|procedures?|manuals?|how-?tos?|standard terms|checklists?|reference|brand|voice|tone|style guide|templates?)\b/i;
 const IMAGE_RE = /\b(images?|graphics?|pictures?|illustrations?|concept art|visuals?)\b/i;
 const AGENT_RE = /\bagent\b/i;
 
@@ -59,6 +60,12 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
     return { name, scope: scopes[name], status: r.status, note: r.note };
   });
 
+  for (const sys of detectSystems(d)) {
+    if (!sources.some((s) => s.name.toLowerCase() === sys.name.toLowerCase())) {
+      sources.push({ name: sys.name, scope: "Named in your answers", status: "unknown", note: "UAi may not reach this yet. The i-Tech team will confirm." });
+    }
+  }
+
   const steps = text(a.q07);
   const shape = text(a.q08);
   const out = asRecord(a.q09);
@@ -84,7 +91,7 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
 
   const hits: ComponentHit[] = [];
   const add = (kind: ComponentKind, reason: string) => { if (!hits.some((h) => h.kind === kind)) hits.push({ kind, reason }); };
-  const said = compact([text(a.q01), steps, d.followUps.q07]).join(" ");
+  const said = compact([text(a.q01), text(a.q02), steps, text(a.q08), d.followUps.q07]).join(" ");
   const systems = sources.filter((s) => s.status !== "not_needed");
 
   if (systems.length) add("connector", `Reads from ${systems.map((s) => s.name).join(", ")}`);
@@ -115,6 +122,7 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
     const q = qs.find((x) => x.id === qid);
     const label = QUESTION_LABELS[qid] ?? qid;
     if (kind === "main" && q && !q.required) continue;
+    if ((d.unknowns ?? []).includes(key)) { open.push(`You weren't sure: ${label}. The i-Tech team will help decide.`); continue; }
     open.push(kind === "followup" ? `More detail would help: ${label}`
       : kind === "branch" ? `One detail is missing: ${label}` : `Not answered yet: ${label}`);
   }
@@ -128,6 +136,12 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
   if (action === MAKE_CHANGES && /\b(send|email|reply)/i.test(d.branches.q10 ?? "")) {
     open.push("UAi saves email drafts but does not send mail. Sending automatically needs a custom build.");
   }
+
+  if (trig && trig !== "When I ask for it" && sources.some((s) => s.name === "Files I upload")) {
+    open.push("It runs on its own, but uses files you upload by hand. A scheduled run can't get those files. Keep them in OneDrive or SharePoint, or run it on request.");
+  }
+  for (const k of d.assumed ?? []) open.push(`Recommended for you, please confirm: ${QUESTION_LABELS[k.split(":")[0]] ?? k}`);
+  for (const idea of d.later ?? []) open.push(`Saved for a separate design: ${idea}`);
 
   return {
     title: text(a.q01), area: text(a.q00), outcome: text(a.q02), flow, sources, components: hits,

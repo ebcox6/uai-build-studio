@@ -154,3 +154,6 @@ textarea:focus, input:focus, select:focus { outline:none; border-color:var(--blu
 .state-top { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
 .state-name { font-family:var(--heading); font-weight:700; color:var(--navy); }
 .state-form { margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+/* Part B1 */
+details.examples > summary { cursor:pointer; color:var(--blue); font-weight:600; }
+.help-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }

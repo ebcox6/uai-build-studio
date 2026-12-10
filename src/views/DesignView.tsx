@@ -6,7 +6,7 @@ import { deriveBlueprint } from "../blueprint/derive";
 import { formatDate } from "../host";
 import { QUESTION_LABELS, examplesFor, loadQuestions } from "../interview/bank";
 import Checkpoint from "../interview/Checkpoint";
-import { back, displayAnswer, goTo, newDraft, progress, sourcesFrom, submit } from "../interview/engine";
+import { back, displayAnswer, goTo, newDraft, nextIdeaDraft, progress, remaining, sectionStep, sourcesFrom, submit } from "../interview/engine";
 import QuestionCard from "../interview/QuestionCard";
 import ResultPanel from "../results/ResultPanel";
 import { matchRecipe } from "../results/recipes";
@@ -60,9 +60,9 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
     await host.clearDraft().catch(() => undefined);
     setPhase("intro");
   }
-  function handle(value: Answer | null) {
+  function handle(value: Answer | null, mode?: "unsure" | "assumed") {
     if (!draft) return;
-    const next = submit(draft, value, questions);
+    const next = submit(draft, value, questions, mode);
     setDraft(next);
     setPhase(next.finished ? "done" : "interview");
   }
@@ -79,6 +79,28 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
   const pct = draft ? progress(draft, questions) : 0;
   const submitted = !!draft?.submitted;
 
+  async function helpFor(): Promise<string | null> {
+    if (!draft || !current || !step) return null;
+    const context = questions.filter((q) => draft.answers[q.id] !== undefined)
+      .map((q) => `${QUESTION_LABELS[q.id] ?? q.id}: ${displayAnswer(draft.answers[q.id])}`).join("\n");
+    const ask = step.kind === "followup" ? current.followUp ?? current.prompt : current.prompt;
+    const r = await host.complete({
+      system: "You help a non-technical person answer one question about work they want an AI assistant to help with. Using their earlier answers, write a short suggested answer in their voice: first person, plain language, under 60 words. If the question asks for steps, give 3 to 5 numbered steps. Return only the answer text.",
+      messages: [{ role: "user", content: `Earlier answers:\n${context || "None yet"}\n\nQuestion: ${ask}` }],
+      tier: "fast",
+      maxTokens: 300,
+    }).catch(() => null);
+    if (r && r.ok) { const t = r.text.trim(); if (t && !t.startsWith("{")) return t; }
+    return current.examples[0] ?? null;
+  }
+
+  function startNext() {
+    if (!draft?.later?.length) return;
+    setConfirmReset(false);
+    setDraft(nextIdeaDraft(draft, questions));
+    setPhase("interview");
+  }
+
   const resetControl = confirmReset ? (
     <div className="confirm" role="alert">
       <span>{submitted ? "Start a new design? Your sent request stays under My requests." : "Clear your answers and start over?"}</span>
@@ -86,7 +108,10 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
       <button className="btn-ghost" onClick={() => setConfirmReset(false)}>Cancel</button>
     </div>
   ) : (
-    <button className="btn-ghost" onClick={() => setConfirmReset(true)}>{submitted ? "Start a new design" : "Start over"}</button>
+    <>
+      {submitted && !!draft?.later?.length && <button className="btn" onClick={startNext}>Design the next one: {draft.later[0]}</button>}
+      <button className="btn-ghost" onClick={() => setConfirmReset(true)}>{submitted ? "Start a new design" : "Start over"}</button>
+    </>
   );
 
   return (
@@ -119,7 +144,7 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
         {phase === "interview" && draft && step && current && (
           <>
             <div className="progress-label">
-              <span>{pct}% complete</span>
+              <span>{sectionStep(draft)} · {remaining(draft, questions)}</span>
               <span className="save-state" aria-live="polite">
                 {saveState === "saving" && "Saving"}{saveState === "saved" && "Saved"}
                 {saveState === "error" && "Could not save. Your answers stay on this page."}
@@ -141,6 +166,9 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
                 canBack={draft.history.length > 0}
                 onSubmit={handle}
                 onSkip={() => handle(null)}
+                onUnsure={() => handle(null, "unsure")}
+                onAssume={(v) => handle(v, "assumed")}
+                onHelp={helpFor}
                 onBack={goBack}
               />
             )}

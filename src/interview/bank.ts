@@ -8,6 +8,7 @@ type OrgType = "business" | "school";
 type OrgList = string[] | Partial<Record<OrgType, string[]>>;
 type InputKind = "choice" | "multi_choice" | "text" | "text_per_source" | "text_or_upload" | "structured" | "date";
 export type VagueRule = string[] | { steps_less_than: number };
+export type Depth = "light" | "standard" | "deep";
 
 interface RawQuestion {
   id: string; section: string; prompt: string; help?: string; input: InputKind;
@@ -15,6 +16,7 @@ interface RawQuestion {
   destination_options?: string[]; required?: boolean; vague_if?: VagueRule;
   follow_up?: string; branches?: Record<string, string>; note?: string;
   step_starters?: string[]; field_options?: Record<string, string[]>; branch_inputs?: Record<string, string>;
+  depth?: Depth; recommend?: string;
 }
 
 export interface Question {
@@ -22,6 +24,7 @@ export interface Question {
   options: string[]; examples: string[]; fields: string[]; destinationOptions: string[];
   required: boolean; vagueIf?: VagueRule; followUp?: string; branches: Record<string, string>; note?: string;
   stepStarters: string[]; fieldOptions: Record<string, string[]>; branchInputs: Record<string, string>;
+  depth: Depth; recommend?: string;
 }
 
 interface SchoolOverrides {
@@ -53,7 +56,7 @@ export const QUESTION_LABELS: Record<string, string> = {
   q00: "Area of work", q01: "Request", q02: "Outcome", q03: "How it works today", q04: "When it runs",
   q05: "Sources", q06: "Which items", q07: "What should happen", q08: "What the information looks like",
   q09: "Output", q10: "What it can change", q11: "Human involvement", q12: "Sensitive information",
-  q13: "How often", q14: "Success example", q15: "Needed by",
+  q13: "How often", q14: "A good result", q15: "Needed by",
 };
 
 function pick(v: OrgList | undefined, org: OrgType): string[] {
@@ -71,6 +74,7 @@ export function loadQuestions(org: OrgType): Question[] {
       examples: pick(q.examples, org), fields: q.fields ?? [], destinationOptions: q.destination_options ?? [],
       required: q.required !== false, vagueIf: q.vague_if, followUp: q.follow_up, branches: q.branches ?? {}, note: q.note,
       stepStarters: q.step_starters ?? [], fieldOptions: q.field_options ?? {}, branchInputs: q.branch_inputs ?? {},
+      depth: q.depth ?? "light", recommend: q.recommend,
     };
   });
 }

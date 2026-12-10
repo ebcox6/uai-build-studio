@@ -4,6 +4,7 @@ import type { ConnectedApp } from "../../host/adapter";
 import type { Answer, StudioDraft } from "../../schema/draft";
 import { sourcesFrom } from "../interview/engine";
 import { MAKE_CHANGES } from "./derive";
+import { detectSystems } from "./detect";
 
 type OpStatus = "supported" | "supported_after_connecting" | "not_verified" | "not_supported" | "needs_custom";
 export type OpReadiness = "ready" | "connect" | "unverified" | "unsupported" | "custom";
@@ -47,6 +48,7 @@ const WRITE_OPS: Array<[RegExp, string]> = [
   [/teams|channel/i, "teams.post"],
   [/connectwise|ticket/i, "connectwise.write"],
   [/acumatica|\berp\b|invoice|sales order|purchase order/i, "acumatica.write"],
+  [/instagram|facebook|youtube|tiktok|linkedin|social|\bpost(s|ing)?\b/i, "social.post"],
 ];
 
 const IMAGE_RE = /\b(images?|graphics?|pictures?|illustrations?|concept art|visuals?)\b/i;
@@ -90,11 +92,15 @@ export function requiredOperations(d: StudioDraft, apps: ConnectedApp[]): Checke
     else if (SOURCE_OPS[src]) add(SOURCE_OPS[src], detail);
     else add("other.read", detail, `other.read:${src}`, `Read from ${src}`);
   }
+  for (const sys of detectSystems(d)) add(sys.read, `Read from ${sys.name} (named in your answers)`, `${sys.read}:${sys.name}`, `Read from ${sys.name}`);
   if (!ops.length) add("chat.files", "Work on what you paste or upload in the chat");
 
   const trigger = typeof a.q04 === "string" ? a.q04 : "";
   const scheduled = trigger === "On a schedule";
   if (scheduled) add("uai.scheduled_task", d.branches.q04 || "On a schedule");
+  if (trigger !== "" && trigger !== "When I ask for it" && sourcesFrom(d).includes("Files I upload")) {
+    add("chat.files.unattended", "Use uploaded files when no one is there to upload them");
+  }
   if (trigger === "When something new arrives or changes") add("uai.watch", d.branches.q04 || "When something new arrives");
 
   const out = rec(a.q09);

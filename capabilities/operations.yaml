@@ -50,3 +50,21 @@ operations:
 
   - { id: other.read, label: "Read from another system", status: not_verified }
   - { id: other.write, label: "Make changes in another system", status: needs_custom }
+
+  # Added after the first tester session: systems people name in their answers.
+  - id: chat.files.unattended
+    label: "Use uploaded files on a scheduled run"
+    status: not_supported
+    workaround: "Keep the files in OneDrive or SharePoint so the scheduled run can read them, or run it on request."
+  - { id: gmail.read, label: "Read Gmail", status: not_verified }
+  - { id: google.files.read, label: "Read Google Docs, Sheets or Drive", status: not_verified }
+  - { id: klaviyo.read, label: "Read Klaviyo", status: not_verified }
+  - { id: email_marketing.read, label: "Read an email marketing platform", status: not_verified }
+  - { id: crm.read, label: "Read a CRM", status: not_verified }
+  - { id: social.read, label: "Read social media posts or comments", status: not_verified }
+  - id: social.post
+    label: "Post or reply on social media"
+    status: needs_custom
+    workaround: "Draft the replies for a person to post."
+  - { id: accounting.read, label: "Read an accounting system", status: not_verified }
+  - { id: commerce.read, label: "Read an online store", status: not_verified }

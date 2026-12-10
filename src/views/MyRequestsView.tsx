@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { HostAdapter } from "../../host/adapter";
 import type { RequesterView } from "../../schema/queue-item";
 import { formatDate } from "../host";
+import { requesterStatus } from "../../schema/states";
 
 export default function MyRequestsView({ host }: { host: HostAdapter }) {
   const [items, setItems] = useState<RequesterView[] | null>(null);
@@ -45,7 +46,7 @@ export default function MyRequestsView({ host }: { host: HostAdapter }) {
                 <td>{r.id}</td>
                 <td>{r.blueprint.task}</td>
                 <td>{r.kind}</td>
-                <td>{r.status}</td>
+                <td>{requesterStatus(r.status)}</td>
                 <td>{formatDate(r.submittedAt)}</td>
                 <td>{formatDate(r.updatedAt)}</td>
               </tr>

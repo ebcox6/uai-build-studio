@@ -1,20 +1,22 @@
 import { useMemo, useState } from "react";
-import type { HostAdapter, UaiUser } from "../../host/adapter";
+import type { ConnectedApp, HostAdapter, UaiUser } from "../../host/adapter";
 import type { StudioDraft } from "../../schema/draft";
+import type { CompletionState, Evidence, StateMark } from "../../schema/states";
 import type { BlueprintView } from "../blueprint/derive";
+import { CAPABILITIES_REVIEWED, READINESS_LABELS, allReady, requiredOperations } from "../blueprint/operations";
 import { formatDate } from "../host";
 import { AFTER_SUBMIT, TECHNICAL } from "../interview/bank";
 import { toBlueprint, toInternal } from "./build";
-import { buildGuide, type GuideStep } from "./guide";
+import { buildGuide, promptText, type GuideStep } from "./guide";
+import { decideOutcome } from "./outcome";
 import type { RecipeMatch } from "./recipes";
-import { REFERRAL_PHRASE, TIER_LABELS, TIER_SUMMARY, type TierResult } from "./scoring";
+import type { TierResult } from "./scoring";
 import { skillFileName, skillMarkdown } from "./skill";
-
-type Submitted = NonNullable<StudioDraft["submitted"]>;
+import StateTracker from "./StateTracker";
 
 interface Props {
   draft: StudioDraft; view: BlueprintView; user: UaiUser; host: HostAdapter; match: RecipeMatch | null;
-  result: TierResult; onUpdate: (patch: Partial<StudioDraft>) => void; onOpenRequests: () => void;
+  result: TierResult; apps?: ConnectedApp[]; onUpdate: (patch: Partial<StudioDraft>) => void; onOpenRequests: () => void;
 }
 
 function download(name: string, text: string) {
@@ -61,83 +63,142 @@ export default function ResultPanel(p: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallback, setFallback] = useState(false);
+
   const bp = useMemo(() => toBlueprint(draft, view, user, result, match), [draft, view, user, result, match]);
   const guide = useMemo(() => buildGuide(bp), [bp]);
+  const ops = useMemo(() => requiredOperations(draft, p.apps ?? []), [draft, p.apps]);
+  const outcome = useMemo(() => decideOutcome(result, ops), [result, ops]);
+  const opsReady = allReady(ops);
+  const marks = draft.states ?? [];
   const technical = draft.technical ?? {};
-  const key = String(result.tier);
   const stamp = () => new Date().toISOString();
   const sendFailed = "We could not send your request. Your answers are saved, so try again in a moment.";
 
-  async function attempt(task: () => Promise<Submitted | null>, failMessage: string) {
+  const mark = (state: CompletionState, evidence: Evidence, note?: string): StateMark => ({ state, at: stamp(), by: user.email, evidence, note });
+  const withDrafted = (ms: StateMark[]) => (ms.some((m) => m.state === "drafted") ? ms : [mark("drafted", "generated"), ...ms]);
+
+  const manual: GuideStep = {
+    title: "Use the manual version today",
+    detail: "Open a new UAi chat, paste this text, then paste or attach the information it needs. It does not connect to other systems or run on its own.",
+    copy: promptText(bp),
+    copyLabel: "Manual version",
+  };
+
+  function internalWithOps() {
+    const internal = toInternal(draft, result);
+    internal.notes.push(`Requester outcome: ${outcome.title}`);
+    internal.notes.push(`Required operations (capability list ${CAPABILITIES_REVIEWED}):\n${ops.map((o) => `- ${o.label} [${o.detail}]: ${READINESS_LABELS[o.readiness]}`).join("\n")}`);
+    return internal;
+  }
+
+  async function attempt(task: () => Promise<Partial<StudioDraft> | null>, failMessage: string) {
     setBusy(true); setError(null);
-    try { const s = await task(); if (s) p.onUpdate({ submitted: s }); }
+    try { const patch = await task(); if (patch) p.onUpdate(patch); }
     catch { setError(failMessage); }
     finally { setBusy(false); }
   }
 
   const send = (kind: "Build" | "Referral") => attempt(async () => {
-    const { id } = await host.submitRequest({ kind, blueprint: bp, internal: toInternal(draft, result) });
-    return { id, kind, at: stamp() };
+    const { id } = await host.submitRequest({ kind, blueprint: bp, internal: internalWithOps() });
+    return { submitted: { id, kind, at: stamp() }, states: withDrafted(marks) };
   }, sendFailed);
 
   const sendForApproval = () => attempt(async () => {
     const { id } = await host.submitSkillForApproval(new Blob([skillMarkdown(bp)], { type: "text/markdown" }), bp);
-    return { id, kind: "Approval", at: stamp() };
+    return { submitted: { id, kind: "Approval", at: stamp() }, states: withDrafted(marks) };
   }, sendFailed);
 
   const buildForMe = () => attempt(async () => {
     if (!host.createComponent) { setFallback(true); return null; }
     const r = await host.createComponent({ kind: "skill", name: bp.task, content: skillMarkdown(bp) });
     if (!r.ok) { setFallback(true); return null; }
-    return { id: r.id ?? "", kind: "Built", at: stamp() };
+    return {
+      submitted: { id: r.id ?? "", kind: "Built", at: stamp() },
+      states: [...withDrafted(marks), mark("configured", "uai_confirmed", `Skill created in UAi${r.id ? ` (${r.id})` : ""}`)],
+    };
   }, "Build Studio could not create the skill. Download SKILL.md or send it to i-Tech for approval instead.");
+
+  const confirmState = (state: CompletionState, note: string) =>
+    p.onUpdate({ states: [...withDrafted(marks), mark(state, "requester_confirmed", note)] });
 
   if (draft.submitted) {
     const s = draft.submitted;
+    const built = s.kind === "Built";
     return (
       <div className="result">
         <div className="result-head done">
-          <div className="q-meta">Done</div>
-          {s.kind === "Built" ? (
+          <div className="q-meta">{built ? "Configured" : "Request sent"}</div>
+          {built ? (
             <>
-              <h3 className="result-title">Your skill is ready</h3>
-              <p>Build Studio added the skill to your UAi workspace. Follow the guide below to finish setting it up and test it.</p>
+              <h3 className="result-title">Skill configured</h3>
+              <p>Build Studio created the skill in your UAi workspace. It is not active yet. Next: connect what it needs, test it against your example, then put it to use.</p>
             </>
           ) : (
             <>
               <h3 className="result-title">Request {s.id} sent</h3>
-              <p>{AFTER_SUBMIT}</p>
+              <p>Nothing is built yet. Your instructions are drafted and went to the i-Tech team with your answers. {AFTER_SUBMIT}</p>
               <p className="small muted">Sent {formatDate(s.at)}.</p>
             </>
           )}
         </div>
-        {s.kind === "Built" ? <GuideList steps={guide} /> : <button className="btn" onClick={p.onOpenRequests}>Open My requests</button>}
+        <StateTracker marks={marks} opsReady={opsReady} selfManaged={built} onMark={confirmState} />
+        {built ? <GuideList steps={guide} /> : (
+          <>
+            <GuideList steps={[manual]} />
+            <button className="btn" onClick={p.onOpenRequests}>Open My requests</button>
+          </>
+        )}
       </div>
     );
   }
 
-  const selfBuild = result.tier === 1 || result.tier === 2;
+  const selfBuild = outcome.outcome !== "itech_builds" && (result.tier === 1 || result.tier === 2);
 
   return (
     <div className="result">
-      <div className={`result-head tier-${key}`}>
-        <div className="q-meta">Your build path</div>
-        <h3 className="result-title">{TIER_LABELS[key]}</h3>
-        <p>{TIER_SUMMARY[key]}</p>
+      <div className={`result-head outcome-${outcome.outcome}`}>
+        <div className="q-meta">Your result</div>
+        <h3 className="result-title">{outcome.title}</h3>
+        <dl className="outcome-qa">
+          <div><dt>Can I use it now?</dt><dd>{outcome.canUseNow}</dd></div>
+          <div><dt>What needs help?</dt><dd>{outcome.needsHelp}</dd></div>
+          <div><dt>Who owns the next step?</dt><dd>{outcome.nextOwner}</dd></div>
+        </dl>
       </div>
-      {result.provisional && <p className="note">This path may change after the i-Tech team reviews it.</p>}
+
+      {result.provisional && <p className="note">This may change after the i-Tech team reviews it.</p>}
       {match && <p className="small">This matches a common pattern: <strong>{match.recipe.title}</strong>.</p>}
       {result.governance && <p className="note">Because this involves student or HR information, the i-Tech team adds a governance review.</p>}
       {result.reasons.length + result.hardStops.length > 0 && (
         <details className="why">
-          <summary>Why this path</summary>
+          <summary>Why this result</summary>
           <ul>{[...result.reasons, ...result.hardStops].map((r) => <li key={r}>{r}</li>)}</ul>
         </details>
       )}
 
-      {selfBuild && (<><h3 className="sub">Step-by-step guide</h3><GuideList steps={guide} /></>)}
+      <h3 className="sub">What it needs to do</h3>
+      <ul className="ops">
+        {ops.map((o) => (
+          <li key={o.key}>
+            <div className="op-top">
+              <span>{o.label}</span>
+              <span className={`op-status op-${o.readiness}`}>{READINESS_LABELS[o.readiness]}</span>
+            </div>
+            <div className="small muted">{o.detail}</div>
+            {o.workaround && o.readiness !== "ready" && <div className="small">Instead: {o.workaround}</div>}
+            {o.note && <div className="small muted">{o.note}</div>}
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">Checked against i-Tech's capability list, reviewed {CAPABILITIES_REVIEWED}. The i-Tech team confirms anything marked not verified.</p>
 
-      {result.tier === 2 && (
+      {selfBuild ? (
+        <><h3 className="sub">Step-by-step guide</h3><GuideList steps={guide} /></>
+      ) : (
+        <><h3 className="sub">Use it today</h3><GuideList steps={[manual]} /></>
+      )}
+
+      {selfBuild && result.tier === 2 && (
         <div className="result-actions">
           {host.createComponent && !fallback && <button className="btn" disabled={busy} onClick={buildForMe}>{busy ? "Building" : "Build it for me"}</button>}
           <button className="btn-ghost" onClick={() => download(skillFileName(bp), skillMarkdown(bp))}>Download SKILL.md</button>
@@ -145,29 +206,24 @@ export default function ResultPanel(p: Props) {
         </div>
       )}
 
-      {(result.tier === 3 || result.tier === 4) && (
+      {!selfBuild && outcome.submitKind && (
         <>
-          <h3 className="sub">A few technical details (optional)</h3>
-          <p className="small muted">These help the i-Tech team plan the build. Skip any you are unsure about.</p>
-          <div className="fields">
-            {TECHNICAL.map((t) => (
-              <label className="field" key={t.id}>
-                <span>{t.prompt}</span>
-                <input type="text" value={technical[t.id] ?? ""} onChange={(e) => p.onUpdate({ technical: { ...technical, [t.id]: e.target.value } })} />
-              </label>
-            ))}
-          </div>
+          {result.tier !== "R" && (
+            <>
+              <h3 className="sub">A few technical details (optional)</h3>
+              <p className="small muted">These help the i-Tech team plan the build. Skip any you are unsure about.</p>
+              <div className="fields">
+                {TECHNICAL.map((t) => (
+                  <label className="field" key={t.id}>
+                    <span>{t.prompt}</span>
+                    <input type="text" value={technical[t.id] ?? ""} onChange={(e) => p.onUpdate({ technical: { ...technical, [t.id]: e.target.value } })} />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
           <div className="result-actions">
-            <button className="btn" disabled={busy} onClick={() => send("Build")}>{busy ? "Sending" : "Send to the i-Tech team"}</button>
-          </div>
-        </>
-      )}
-
-      {result.tier === "R" && (
-        <>
-          <p>Your request goes to the central i-Tech queue, and {result.referralTo ? REFERRAL_PHRASE[result.referralTo] : "the right specialist"} will follow up with you.</p>
-          <div className="result-actions">
-            <button className="btn" disabled={busy} onClick={() => send("Referral")}>{busy ? "Sending" : "Send to the i-Tech team"}</button>
+            <button className="btn" disabled={busy} onClick={() => send(outcome.submitKind ?? "Build")}>{busy ? "Sending" : "Send to the i-Tech team"}</button>
           </div>
         </>
       )}
@@ -177,6 +233,8 @@ export default function ResultPanel(p: Props) {
           <button type="button" className="link-btn" disabled={busy} onClick={() => send("Build")}>Send it to the i-Tech team instead</button>
         </p>
       )}
+
+      <StateTracker marks={marks} opsReady={opsReady} selfManaged={selfBuild} onMark={confirmState} />
       {error && <p className="error-inline" role="alert">{error}</p>}
     </div>
   );

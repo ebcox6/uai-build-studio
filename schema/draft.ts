@@ -1,3 +1,5 @@
+import type { StateMark } from "./states";
+
 export type Answer = string | string[] | Record<string, string>;
 export type StepKind = "main" | "branch" | "followup" | "checkpoint";
 export interface Step { qid: string; kind: StepKind; }
@@ -17,4 +19,5 @@ export interface StudioDraft {
   returnTo?: Step | "end" | null;
   technical?: Record<string, string>;
   submitted?: { id: string; kind: "Build" | "Referral" | "Approval" | "Built"; at: string };
+  states?: StateMark[];
 }

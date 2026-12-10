@@ -128,3 +128,29 @@ textarea:focus, input:focus, select:focus { outline:none; border-color:var(--blu
 .copy-head { display:flex; justify-content:space-between; align-items:center; }
 .copy-box { background:#f8f9fb; border:1px solid var(--line); border-radius:6px; padding:10px 12px; font:13px/1.5 Consolas,Menlo,monospace; white-space:pre-wrap; word-break:break-word; max-height:260px; overflow:auto; margin:4px 0 0; }
 .result-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+/* Part A: outcomes, operations, build status */
+.result-head.outcome-use_now { border-left-color:#1f7a3f; }
+.result-head.outcome-start_now { border-left-color:var(--blue); }
+.result-head.outcome-itech_builds { border-left-color:var(--orange); }
+.outcome-qa { margin:10px 0 0; display:grid; gap:6px; }
+.outcome-qa > div { display:grid; grid-template-columns:190px 1fr; gap:8px; }
+.outcome-qa dt { font-family:var(--heading); font-weight:600; color:var(--navy); font-size:14px; }
+.outcome-qa dd { margin:0; font-size:14px; }
+@media (max-width:600px) { .outcome-qa > div { grid-template-columns:1fr; gap:0; } }
+.ops { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.ops li { border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+.op-top { display:flex; justify-content:space-between; gap:8px; font-size:14px; font-weight:600; }
+.op-status { font-size:12px; font-weight:700; border-radius:4px; padding:1px 6px; white-space:nowrap; }
+.op-ready { background:#e3f4e8; color:#14532d; }
+.op-connect { background:#e6f0ff; color:#0b3d91; }
+.op-unverified { background:#fdeee4; color:#6b3210; }
+.op-unsupported, .op-custom { background:#fde8e8; color:#7a1010; }
+.states { border-top:1px solid var(--line); padding-top:4px; }
+.state-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.state-item { border-left:4px solid var(--line); padding:4px 10px; }
+.state-item.done { border-left-color:#1f7a3f; }
+.state-item.next { border-left-color:var(--orange); background:var(--row); }
+.state-item.later { opacity:.6; }
+.state-top { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.state-name { font-family:var(--heading); font-weight:700; color:var(--navy); }
+.state-form { margin-top:8px; display:flex; flex-direction:column; gap:6px; }

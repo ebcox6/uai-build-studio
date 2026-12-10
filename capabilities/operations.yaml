@@ -1,0 +1,52 @@
+# What UAi can do, one operation at a time. Build Studio checks every required operation here.
+# Statuses: supported | supported_after_connecting | not_verified | not_supported | needs_custom
+# Reviewed from i-Tech's current UAi notes. i-Tech must confirm every not_verified item before relying on it.
+version: 1
+last_reviewed: "2026-12-10"
+
+operations:
+  - { id: chat.files, label: "Work on pasted or uploaded information", status: supported }
+  - { id: web.search, label: "Search the web", status: supported }
+
+  - { id: m365.mail.read, label: "Read email", connect_as: "Microsoft 365", status: supported_after_connecting }
+  - id: m365.mail.read_shared
+    label: "Read a shared mailbox"
+    connect_as: "Microsoft 365"
+    status: not_verified
+    note: "Access to shared mailboxes depends on the user's own Microsoft 365 permissions."
+  - { id: m365.mail.draft, label: "Save email drafts", connect_as: "Microsoft 365", status: supported_after_connecting }
+  - id: m365.mail.send
+    label: "Send email"
+    status: not_supported
+    workaround: "Save drafts for a person to review and send."
+  - { id: m365.calendar.read, label: "Read the calendar", connect_as: "Microsoft 365", status: supported_after_connecting }
+  - { id: m365.calendar.write, label: "Create or change calendar events", status: not_verified }
+  - { id: m365.files.read, label: "Read OneDrive or SharePoint files", connect_as: "Microsoft 365", status: supported_after_connecting }
+  - { id: m365.files.write, label: "Save or change OneDrive or SharePoint files", status: not_verified }
+
+  - { id: teams.read, label: "Read Teams messages", status: not_verified }
+  - id: teams.post
+    label: "Post to Teams"
+    status: not_verified
+    workaround: "Deliver the result in the chat or as an email draft."
+
+  - { id: connectwise.read, label: "Read ConnectWise tickets or records", connect_as: "ConnectWise", status: not_verified }
+  - { id: connectwise.write, label: "Create or update ConnectWise records", status: needs_custom }
+  - { id: acumatica.read, label: "Read Acumatica records", connect_as: "Acumatica", status: not_verified }
+  - { id: acumatica.write, label: "Create or update Acumatica records", status: needs_custom }
+
+  - { id: sis.read, label: "Read the student information system", status: needs_custom }
+  - { id: lms.read, label: "Read the learning management system", status: not_verified }
+
+  - { id: uai.scheduled_task, label: "Run on a schedule", status: supported }
+  - id: uai.watch
+    label: "Start when something new arrives"
+    status: not_verified
+    workaround: "A scheduled task checks for new items at set times."
+  - { id: uai.document, label: "Create a document, spreadsheet or slide deck on request", status: supported }
+  - { id: uai.document.scheduled, label: "Create a document, spreadsheet or slide deck on a schedule", status: not_verified }
+  - { id: uai.dashboard, label: "Show results in a saved dashboard or tracker", status: supported }
+  - { id: uai.image, label: "Create images", status: supported }
+
+  - { id: other.read, label: "Read from another system", status: not_verified }
+  - { id: other.write, label: "Make changes in another system", status: needs_custom }

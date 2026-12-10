@@ -10,7 +10,9 @@ import { back, displayAnswer, goTo, newDraft, progress, sourcesFrom, submit } fr
 import QuestionCard from "../interview/QuestionCard";
 import ResultPanel from "../results/ResultPanel";
 import { matchRecipe } from "../results/recipes";
-import { TIER_LABELS, scoreTier } from "../results/scoring";
+import { scoreTier } from "../results/scoring";
+import { decideOutcome } from "../results/outcome";
+import { requiredOperations } from "../blueprint/operations";
 
 type Phase = "loading" | "intro" | "resume" | "interview" | "done";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -148,7 +150,7 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
         {phase === "done" && draft && view && result && (
           <>
             {user ? (
-              <ResultPanel draft={draft} view={view} user={user} host={host} match={match} result={result} onUpdate={update} onOpenRequests={onOpenRequests} />
+              <ResultPanel draft={draft} view={view} user={user} host={host} match={match} result={result} apps={apps} onUpdate={update} onOpenRequests={onOpenRequests} />
             ) : (
               <p className="error-inline">We could not load your UAi profile, so this result cannot be sent. Refresh the page and try again.</p>
             )}
@@ -177,7 +179,7 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
           view={view}
           editable={!submitted && (phase === "interview" || phase === "done")}
           onEdit={edit}
-          path={result ? { label: TIER_LABELS[String(result.tier)], provisional: result.provisional } : null}
+          path={result && draft ? { label: decideOutcome(result, requiredOperations(draft, apps)).title, provisional: result.provisional } : null}
         />
       </section>
     </div>

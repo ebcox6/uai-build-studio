@@ -157,3 +157,10 @@ textarea:focus, input:focus, select:focus { outline:none; border-color:var(--blu
 /* Part B1 */
 details.examples > summary { cursor:pointer; color:var(--blue); font-weight:600; }
 .help-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+/* Part B2 */
+.help-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.dictate { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.mic { padding:6px 12px; font-size:14px; }
+.mic.on { background:#fde8e8; border-color:#c0392b; color:#7a1010; }
+.coach { background:var(--row); border-left:4px solid var(--blue); border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+.brand-logo { border-radius:6px; }

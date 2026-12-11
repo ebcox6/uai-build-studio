@@ -1,7 +1,9 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { Answer, Step } from "../../schema/draft";
 import { SECTION_LABELS, type Question } from "./bank";
+import Dictation from "./Dictation";
 import { FIELD_LABELS, KEEP_TOGETHER, NUMBER_FIELDS, OPTIONAL_FIELDS, OTHER_PREFIX, displayAnswer, splitIdeas } from "./engine";
+import { suggestFields } from "./fieldHints";
 import { SCHEDULE_DAYS, SCHEDULE_TIMES, TIMEZONES, defaultTimezone, formatSchedule, parseSchedule } from "./schedule";
 
 const NONE = "None of these";
@@ -10,9 +12,16 @@ const NO_UNSURE = ["q00", "q01"];
 
 interface Props {
   question: Question; step: Step; stored?: Answer; mainAnswer?: Answer; examples: string[]; sources: string[];
-  canBack: boolean; onSubmit: (v: Answer) => void; onSkip: () => void; onBack: () => void;
-  onUnsure?: () => void; onAssume?: (v: Answer) => void; onHelp?: () => Promise<string | null>;
+  hintText?: string; canBack: boolean; onSubmit: (v: Answer) => void; onSkip: () => void; onBack: () => void;
+  onUnsure?: () => void; onAssume?: (v: Answer) => void;
 }
+
+const sentence = (s: string) => {
+  const t = s.trim();
+  if (!t) return "";
+  const c = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(c) ? c : `${c}.`;
+};
 
 export default function QuestionCard(p: Props) {
   const { question: q, step, stored: s } = p;
@@ -25,11 +34,16 @@ export default function QuestionCard(p: Props) {
     : step.kind === "followup" ? q.followUp ?? q.prompt : q.prompt;
 
   const initRecord: Record<string, string> = s && typeof s === "object" && !Array.isArray(s) ? s : {};
-  const initSched = parseSchedule(typeof s === "string" ? s : "");
+  const initText = typeof s === "string" ? s : "";
+  const initSched = parseSchedule(initText);
+  const storedList = Array.isArray(s) ? s : [];
 
-  const [text, setText] = useState(typeof s === "string" ? s : "");
-  const [multi, setMulti] = useState<string[]>(Array.isArray(s) ? s.map((v) => (v.startsWith(OTHER_PREFIX) ? OTHER : v)) : []);
-  const [other, setOther] = useState(Array.isArray(s) ? s.find((v) => v.startsWith(OTHER_PREFIX))?.slice(OTHER_PREFIX.length) ?? "" : "");
+  const [text, setText] = useState(initText);
+  const [otherChoice, setOtherChoice] = useState(kind === "choice" && q.allowOther && initText !== "" && !q.options.includes(initText));
+  const [multi, setMulti] = useState<string[]>(kind === "fields_pick"
+    ? storedList.filter((v) => !v.startsWith(OTHER_PREFIX))
+    : storedList.map((v) => (v.startsWith(OTHER_PREFIX) ? OTHER : v)));
+  const [other, setOther] = useState(storedList.find((v) => v.startsWith(OTHER_PREFIX))?.slice(OTHER_PREFIX.length) ?? "");
   const [record, setRecord] = useState<Record<string, string>>(initRecord);
   const [customField, setCustomField] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {};
@@ -43,16 +57,17 @@ export default function QuestionCard(p: Props) {
   const [time, setTime] = useState(initSched.time ?? "8:00 AM");
   const [zone, setZone] = useState(initSched.timezone ?? defaultTimezone());
   const [fileNote, setFileNote] = useState("");
-  const [helping, setHelping] = useState(false);
-  const [helpNote, setHelpNote] = useState("");
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [coachAns, setCoachAns] = useState<string[]>([]);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   const keys = kind === "text_per_source" ? p.sources : q.fields;
   const filled = (k: string) => (record[k] ?? "").trim() !== "";
   const valid =
-    kind === "choice" ? q.options.includes(text)
+    kind === "choice" ? q.options.includes(text) || (otherChoice && text.trim() !== "")
     : kind === "split" ? text !== ""
     : kind === "multi_choice" ? multi.length > 0 && (!multi.includes(OTHER) || other.trim() !== "")
+    : kind === "fields_pick" ? multi.length > 0 || other.trim() !== ""
     : kind === "schedule" ? days !== "" && time !== "" && zone !== ""
     : kind === "text_per_source" || kind === "structured"
       ? keys.length > 0 && keys.every((k) => OPTIONAL_FIELDS.includes(k) || filled(k))
@@ -60,6 +75,7 @@ export default function QuestionCard(p: Props) {
 
   function value(): Answer {
     if (kind === "schedule") return formatSchedule(days, time, zone);
+    if (kind === "fields_pick") return [...multi, ...(other.trim() ? [OTHER_PREFIX + other.trim()] : [])];
     if (kind === "multi_choice") return multi.map((m) => (m === OTHER ? OTHER_PREFIX + other.trim() : m));
     if (kind === "text_per_source" || kind === "structured") {
       const out: Record<string, string> = {};
@@ -73,30 +89,43 @@ export default function QuestionCard(p: Props) {
     setMulti((cur) => cur.includes(o) ? cur.filter((x) => x !== o) : o === NONE ? [NONE] : [...cur.filter((x) => x !== NONE), o]);
   }
 
-  function addStep(starter: string) {
-    setText((cur) => {
-      const lines = cur.split("\n").filter((l) => l.trim() !== "");
-      const prefix = lines.length ? `${cur.replace(/\s+$/, "")}\n` : "";
-      return `${prefix}${lines.length + 1}. ${starter} `;
-    });
+  function focusEnd() {
     requestAnimationFrame(() => {
       const el = textRef.current;
       if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     });
   }
 
+  function addStep(starter: string) {
+    setText((cur) => {
+      const lines = cur.split("\n").filter((l) => l.trim() !== "");
+      const prefix = lines.length ? `${cur.replace(/\s+$/, "")}\n` : "";
+      return `${prefix}${lines.length + 1}. ${starter} `;
+    });
+    focusEnd();
+  }
+
+  function addSpoken(t: string) {
+    setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, "")}${hasStarters ? "\n" : " "}${t}` : t));
+  }
+
+  // "Help me answer": short thinking questions whose answers are written into the box.
+  function applyCoach() {
+    const parts = q.coach.map((_, i) => (coachAns[i] ?? "").trim()).filter(Boolean);
+    if (!parts.length) return;
+    const existing = text.split("\n").filter((l) => l.trim()).length;
+    const addition = q.coachJoin === "steps"
+      ? parts.map((x, i) => `${existing + i + 1}. ${x}`).join("\n")
+      : parts.map(sentence).join(" ");
+    setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, "")}\n${addition}` : addition));
+    setCoachAns([]);
+    setCoachOpen(false);
+    focusEnd();
+  }
+
   function pickOption(k: string, v: string) {
     if (v === OTHER) { setCustomField({ ...customField, [k]: true }); setRecord({ ...record, [k]: "" }); }
     else { setCustomField({ ...customField, [k]: false }); setRecord({ ...record, [k]: v }); }
-  }
-
-  async function help() {
-    if (!p.onHelp) return;
-    setHelping(true); setHelpNote("");
-    const t = await p.onHelp().catch(() => null);
-    setHelping(false);
-    if (t) { setText(t); setHelpNote("Suggested answer. Edit it so it fits, then continue."); }
-    else setHelpNote("No suggestion this time. Try an example, or choose Not sure.");
   }
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
@@ -113,8 +142,10 @@ export default function QuestionCard(p: Props) {
   const canSkip = step.kind === "followup" || (step.kind === "main" && !q.required);
   const hasStarters = step.kind === "main" && q.stepStarters.length > 0;
   const isTyped = kind === "text" || kind === "text_or_upload";
+  const showCoach = isTyped && step.kind === "main" && q.coach.length > 0;
   const showUnsure = step.kind === "main" && !NO_UNSURE.includes(q.id) && !!p.onUnsure;
   const showRecommend = step.kind === "main" && !!q.recommend && !!p.onAssume;
+  const chips = kind === "fields_pick" ? Array.from(new Set([...suggestFields(p.sources, p.hintText ?? ""), ...multi])) : [];
 
   return (
     <form className="qcard" onSubmit={(e) => { e.preventDefault(); if (valid) p.onSubmit(value()); }}>
@@ -126,10 +157,10 @@ export default function QuestionCard(p: Props) {
 
       {step.kind === "main" && p.examples.length > 0 && (
         <details className="examples">
-          <summary className="small">Need ideas? See examples</summary>
+          <summary className="small">Need ideas? See {p.examples.length} examples</summary>
           <ul>{p.examples.map((ex) => (
             <li key={ex}>
-              <button type="button" className="example-btn" style={{ whiteSpace: "pre-line" }} onClick={() => setText(ex)}>{ex}</button>
+              <button type="button" className="example-btn" style={{ whiteSpace: "pre-line" }} onClick={() => { setOtherChoice(false); setText(ex); }}>{ex}</button>
             </li>
           ))}</ul>
         </details>
@@ -144,11 +175,23 @@ export default function QuestionCard(p: Props) {
       )}
 
       {kind === "choice" && (
-        <div className="options" role="radiogroup" aria-labelledby="q-prompt">
-          {q.options.map((o) => (
-            <button key={o} type="button" role="radio" aria-checked={text === o} className={`option${text === o ? " on" : ""}`} onClick={() => setText(o)}>{o}</button>
-          ))}
-        </div>
+        <>
+          <div className="options" role="radiogroup" aria-labelledby="q-prompt">
+            {q.options.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={!otherChoice && text === o}
+                className={`option${!otherChoice && text === o ? " on" : ""}`}
+                onClick={() => { setOtherChoice(false); setText(o); }}>{o}</button>
+            ))}
+            {q.allowOther && (
+              <button type="button" role="radio" aria-checked={otherChoice} className={`option${otherChoice ? " on" : ""}`}
+                onClick={() => { if (!otherChoice) { setOtherChoice(true); setText(""); } }}>Other</button>
+            )}
+          </div>
+          {otherChoice && (
+            <label className="field"><span>Describe it in a few words</span>
+              <input type="text" value={text} autoFocus onChange={(e) => setText(e.target.value)} /></label>
+          )}
+        </>
       )}
 
       {kind === "multi_choice" && (
@@ -162,6 +205,20 @@ export default function QuestionCard(p: Props) {
             <label className="field"><span>Which system? Name it, for example Gmail or Klaviyo.</span>
               <input type="text" value={other} onChange={(e) => setOther(e.target.value)} /></label>
           )}
+        </>
+      )}
+
+      {kind === "fields_pick" && (
+        <>
+          <div className="small muted">Suggested from your answers. Click each one it needs.</div>
+          <div className="options" role="group" aria-labelledby="q-prompt">
+            {chips.map((c) => (
+              <button key={c} type="button" aria-pressed={multi.includes(c)} className={`option${multi.includes(c) ? " on" : ""}`}
+                onClick={() => setMulti((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))}>{c}</button>
+            ))}
+          </div>
+          <label className="field"><span>Anything else it needs to look at? (optional)</span>
+            <input type="text" value={other} placeholder="For example: the job number in the subject line" onChange={(e) => setOther(e.target.value)} /></label>
         </>
       )}
 
@@ -203,16 +260,38 @@ export default function QuestionCard(p: Props) {
           rows={hasStarters ? 7 : 4}
           value={text}
           aria-labelledby="q-prompt"
-          placeholder={hasStarters ? "1. Find ...\n2. Sort by ...\n3. Draft ..." : ""}
-          onChange={(e) => { setText(e.target.value); setHelpNote(""); }}
+          placeholder={step.kind === "main" ? q.placeholder ?? (hasStarters ? "1. Find ...\n2. Sort by ...\n3. Draft ..." : "") : ""}
+          onChange={(e) => setText(e.target.value)}
         />
       )}
-      {isTyped && p.onHelp && step.kind !== "branch" && (
+
+      {isTyped && (
         <div className="help-row">
-          <button type="button" className="link-btn" disabled={helping} onClick={help}>{helping ? "Thinking" : "Help me answer"}</button>
-          {helpNote && <span className="small muted" aria-live="polite">{helpNote}</span>}
+          <Dictation onText={addSpoken} />
+          {showCoach && (
+            <button type="button" className="link-btn" aria-expanded={coachOpen} onClick={() => setCoachOpen(!coachOpen)}>
+              {coachOpen ? "Hide help" : "Help me answer"}
+            </button>
+          )}
         </div>
       )}
+
+      {showCoach && coachOpen && (
+        <div className="coach">
+          <div className="small"><strong>Answer what you can.</strong> Short notes are fine. We'll write them into the box for you to edit.</div>
+          {q.coach.map((c, i) => (
+            <label className="field" key={c}><span>{c}</span>
+              <input type="text" value={coachAns[i] ?? ""} onChange={(e) => {
+                const next = [...coachAns]; next[i] = e.target.value; setCoachAns(next);
+              }} />
+            </label>
+          ))}
+          <div className="actions">
+            <button type="button" className="btn-ghost" onClick={applyCoach} disabled={!coachAns.some((x) => (x ?? "").trim())}>Add to my answer</button>
+          </div>
+        </div>
+      )}
+
       {kind === "text_or_upload" && (
         <label className="upload">Or add a sample file (.txt, .csv, .md, .eml). Use made-up or cleaned data.
           <input type="file" accept=".txt,.csv,.md,.eml" onChange={onFile} />

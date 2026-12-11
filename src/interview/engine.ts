@@ -18,7 +18,7 @@ const RANK: Record<Depth, number> = { light: 0, standard: 1, deep: 2 };
 const UNSURE_RE = /^\s*(i\s*(do\s*n[o']?t|dont)\s*know|idk|not\s*sure( yet)?|unsure|no\s*idea|n\/?a|\?+)\s*[.!]?\s*$/i;
 const ACTION = "(draft|write|reply|respond|answer|create|build|make|track|plan|post|schedule|send|summari[sz]e|report|review|monitor|manage|pull|find|update|organi[sz]e|research|analy[sz]e)";
 const SPLIT_RE = new RegExp(`\\s*(?:,|;|\\band\\b|\\balso\\b|\\bplus\\b)\\s*(?=(?:help me\\s+)?(?:to\\s+)?${ACTION}\\b)`, "i");
-const EFFORT: Record<string, number> = { text: 75, text_or_upload: 60, text_per_source: 45, structured: 30, choice: 8, multi_choice: 12, date: 10 };
+const EFFORT: Record<string, number> = { text: 75, text_or_upload: 60, text_per_source: 45, structured: 30, fields_pick: 20, choice: 8, multi_choice: 12, date: 10 };
 const SECTIONS: Array<[string, string[]]> = [
   ["The goal", ["q00", "q01", "q02"]],
   ["When and where", ["q03", "q04", "q05", "q06"]],

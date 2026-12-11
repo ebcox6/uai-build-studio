@@ -3,6 +3,7 @@ import type { ConnectedApp, HostAdapter, UaiUser } from "../../host/adapter";
 import type { Answer, StudioDraft } from "../../schema/draft";
 import BlueprintPanel from "../blueprint/BlueprintPanel";
 import { deriveBlueprint } from "../blueprint/derive";
+import { answerCorpus } from "../blueprint/detect";
 import { formatDate } from "../host";
 import { QUESTION_LABELS, examplesFor, loadQuestions } from "../interview/bank";
 import Checkpoint from "../interview/Checkpoint";
@@ -79,20 +80,6 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
   const pct = draft ? progress(draft, questions) : 0;
   const submitted = !!draft?.submitted;
 
-  async function helpFor(): Promise<string | null> {
-    if (!draft || !current || !step) return null;
-    const context = questions.filter((q) => draft.answers[q.id] !== undefined)
-      .map((q) => `${QUESTION_LABELS[q.id] ?? q.id}: ${displayAnswer(draft.answers[q.id])}`).join("\n");
-    const ask = step.kind === "followup" ? current.followUp ?? current.prompt : current.prompt;
-    const r = await host.complete({
-      system: "You help a non-technical person answer one question about work they want an AI assistant to help with. Using their earlier answers, write a short suggested answer in their voice: first person, plain language, under 60 words. If the question asks for steps, give 3 to 5 numbered steps. Return only the answer text.",
-      messages: [{ role: "user", content: `Earlier answers:\n${context || "None yet"}\n\nQuestion: ${ask}` }],
-      tier: "fast",
-      maxTokens: 300,
-    }).catch(() => null);
-    if (r && r.ok) { const t = r.text.trim(); if (t && !t.startsWith("{")) return t; }
-    return current.examples[0] ?? null;
-  }
 
   function startNext() {
     if (!draft?.later?.length) return;
@@ -168,7 +155,7 @@ export default function DesignView({ user, host, onOpenRequests }: Props) {
                 onSkip={() => handle(null)}
                 onUnsure={() => handle(null, "unsure")}
                 onAssume={(v) => handle(v, "assumed")}
-                onHelp={helpFor}
+                hintText={answerCorpus(draft)}
                 onBack={goBack}
               />
             )}

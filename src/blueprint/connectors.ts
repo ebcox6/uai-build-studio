@@ -48,7 +48,7 @@ export function resolveSource(name: string, scope: string | undefined, apps: Con
   if (entry.uai_status === "available") {
     return {
       status: isConnected(key, apps) ? "connected" : "available_not_enabled",
-      note: entry.cannot?.length ? `Cannot: ${entry.cannot.join(", ")}` : undefined,
+      note: entry.cannot?.length && name === "Outlook email" ? `Cannot: ${entry.cannot.join(", ")}` : undefined,
     };
   }
   return { status: "unknown", note: entry.verify };

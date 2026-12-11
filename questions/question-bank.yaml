@@ -1,12 +1,14 @@
 version: 1
 checkpoints_after: [q14]              # one "Here's how I understood it" check before the result
 # depth: light (always asked) | standard | deep. Build Studio picks the depth from the answers so far.
+# coach: short thinking questions behind "Help me answer". Answers are written into the box.
 
 questions:
   - id: q00
     section: start
     prompt: "What area of work is this for?"
     input: choice
+    allow_other: true
     options_from:
       business: catalog.functions
       school: school-overrides.functions
@@ -20,7 +22,12 @@ questions:
       business:
         - "Pull my open tickets every morning and flag anything past SLA"
         - "Draft payment reminders for overdue invoices"
+        - "Answer staff questions from our policy handbook"
     input: text
+    coach:
+      - "What task takes up more of your week than it should?"
+      - "What do you copy, retype or look up over and over?"
+      - "If you had an assistant tomorrow, what would you hand them first?"
     maps_to: task
     after: recipe_match
 
@@ -34,14 +41,43 @@ questions:
       - "I won't have to copy calendar events and email updates into the newsletter myself."
       - "I'll have a draft ready every Monday morning instead of writing one from scratch."
       - "Questions get answered the same way every time, without me looking things up."
+    coach:
+      - "What do you do by hand today that you'd rather not?"
+      - "What would be waiting for you that isn't today?"
+      - "How would you know it's working?"
     vague_if: ["saves time", "faster", "better", "more efficient"]
     follow_up: "Can you give one specific example, like a task you'd skip or a result you'd get each week?"
 
   - id: q03
     section: today
     depth: deep
-    prompt: "Walk me through how you do this today, step by step."
+    prompt: "How do you do this today? Talk it through, step by step."
+    help: "Pretend you're showing a new coworker. Short notes are fine, not full sentences. Click a step button, click Talk instead to say it out loud, or click Help me answer for a few quick questions."
     input: text
+    step_starters: ["First I open", "I look for", "I copy", "I check", "I write", "I send it to", "I save it in"]
+    placeholder: "1. First I open ...\n2. I look for ...\n3. I copy ..."
+    examples:
+      - |-
+        1. First I open the AR aging report on Monday
+        2. I look for anything over 30 days
+        3. I copy the customer and amount into an email
+        4. I send each reminder myself
+      - |-
+        1. First I open the shared inbox each morning
+        2. I read each new message and decide who handles it
+        3. I forward it or reply to the easy ones
+        4. I flag anything urgent for my manager
+      - |-
+        1. First I open the school calendar and my email
+        2. I copy this week's events into a document
+        3. I write a short note for each one
+        4. I send the update to families on Friday
+    coach:
+      - "What kicks it off? (an email arrives, it's Monday morning, someone asks)"
+      - "What do you open or look at first?"
+      - "What do you do with it? (copy, check, sort, write)"
+      - "Where does the finished work go, and who sees it?"
+    coach_join: steps
     maps_to: today
 
   - id: q04
@@ -100,14 +136,20 @@ questions:
         2. Pull out the date, time and location of each
         3. Group them by day
         4. Draft the weekly update for families
+    coach:
+      - "What should it look for first?"
+      - "How should it narrow down or sort what it finds?"
+      - "What should it point out or flag for you?"
+      - "What should it hand you at the end?"
+    coach_join: steps
     maps_to: [process.steps, process.rules]
 
   - id: q08
     section: process
     depth: deep
-    prompt: "What does the information look like?"
-    help: "List the fields or parts (sender, subject, ticket number, amount). Use made-up values if you add an example."
-    input: text_or_upload
+    prompt: "Which details does it need to look at?"
+    help: "Click the details that matter. We suggested some from your answers. Add anything we missed. No real data needed."
+    input: fields_pick
     required: false
     maps_to: inputs[].shape
 
@@ -176,6 +218,14 @@ questions:
     prompt: "Describe one result you'd be happy with."
     help: "A sentence is enough. If you're not sure yet, choose Not sure and the i-Tech team will help you decide."
     input: text
+    examples:
+      - "A Monday draft with every event, the right dates and times, ready to send after a quick read."
+      - "Every invoice over 30 days listed largest first, with a reminder drafted for each."
+      - "A reply that answers the question correctly, in our tone, and names the policy section it used."
+    coach:
+      - "What would the result include?"
+      - "What has to be exactly right, like names, dates or amounts?"
+      - "What would make you throw it out?"
     maps_to: acceptanceTest
 
 technical_section:                    # shown only when i-Tech builds it

@@ -4,11 +4,14 @@ import type { StudioDraft } from "../../schema/draft";
 import type { CompletionState, Evidence, StateMark } from "../../schema/states";
 import type { BlueprintView } from "../blueprint/derive";
 import { CAPABILITIES_REVIEWED, READINESS_LABELS, allReady, requiredOperations } from "../blueprint/operations";
+import { FEATURES, isDemoEnv } from "../config/features";
 import { formatDate } from "../host";
-import { AFTER_SUBMIT, TECHNICAL } from "../interview/bank";
+import { TECHNICAL } from "../interview/bank";
 import { toBlueprint, toInternal } from "./build";
-import { buildGuide, promptText, type GuideStep } from "./guide";
-import { decideOutcome } from "./outcome";
+import { buildGuide, type GuideStep } from "./guide";
+import { manualFileName, manualPromptText } from "./manual";
+import { REVIEW_CATEGORIES, decideOutcome, reviewReason } from "./outcome";
+import { receiptCopy } from "./receipt";
 import type { RecipeMatch } from "./recipes";
 import type { TierResult } from "./scoring";
 import { skillFileName, skillMarkdown } from "./skill";
@@ -58,36 +61,76 @@ function GuideList({ steps }: { steps: GuideStep[] }) {
   );
 }
 
+function ReviewBlock({ blockers }: { blockers: string[] }) {
+  return (
+    <div className="note review-block" role="status">
+      <strong>Review required before real use</strong>
+      <ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+    </div>
+  );
+}
+
 export default function ResultPanel(p: Props) {
   const { draft, view, user, host, match, result } = p;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallback, setFallback] = useState(false);
+  const demo = isDemoEnv(user.userId);
 
   const bp = useMemo(() => toBlueprint(draft, view, user, result, match), [draft, view, user, result, match]);
   const guide = useMemo(() => buildGuide(bp), [bp]);
   const ops = useMemo(() => requiredOperations(draft, p.apps ?? []), [draft, p.apps]);
-  const outcome = useMemo(() => decideOutcome(result, ops), [result, ops]);
+  const sensitive = view.sensitivity.filter((s) => REVIEW_CATEGORIES.includes(s));
+  const reviewRequired = result.governance || sensitive.length > 0;
+  const outcome = decideOutcome(result, ops, {
+    reviewRequired, reviewReason: reviewReason(sensitive), sanitizedAllowed: FEATURES.sanitizedStarterWhenReviewPending,
+  });
   const opsReady = allReady(ops);
   const marks = draft.states ?? [];
   const technical = draft.technical ?? {};
   const stamp = () => new Date().toISOString();
   const sendFailed = "We could not send your request. Your answers are saved, so try again in a moment.";
+  const canBuild = FEATURES.buildNow && !!host.createComponent && !fallback;
 
   const mark = (state: CompletionState, evidence: Evidence, note?: string): StateMark => ({ state, at: stamp(), by: user.email, evidence, note });
   const withDrafted = (ms: StateMark[]) => (ms.some((m) => m.state === "drafted") ? ms : [mark("drafted", "generated"), ...ms]);
 
-  const manual: GuideStep = {
-    title: "Use the manual version today",
-    detail: "Open a new UAi chat, paste this text, then paste or attach the information it needs. It does not connect to other systems or run on its own.",
-    copy: promptText(bp),
-    copyLabel: "Manual version",
-  };
+  // F1 and F2: the starter is generated separately from the full build, and is sample-data only while a review is pending.
+  const manualAllowed = !reviewRequired || FEATURES.sanitizedStarterWhenReviewPending;
+  const manualText = manualPromptText(bp, { sanitized: reviewRequired });
+  const manualName = manualFileName(bp, reviewRequired);
+  const manual: GuideStep = reviewRequired
+    ? {
+      title: "Practice with made-up data only",
+      detail: "Paste this into a new UAi chat, then add only made-up or de-identified examples. Don't use real records until i-Tech confirms the review is approved.",
+      copy: manualText, copyLabel: "Sample-data version",
+    }
+    : {
+      title: "Use the manual version today",
+      detail: "Paste this into a new UAi chat, then paste or attach copies of the information it needs. It works only on what you give it. It doesn't connect to other systems, send anything or run on its own.",
+      copy: manualText, copyLabel: "Manual version",
+    };
+
+  const manualSection = manualAllowed ? (
+    <>
+      <GuideList steps={[manual]} />
+      <div className="result-actions">
+        <button type="button" className="btn-ghost" onClick={() => download(manualName, manualText)}>
+          Download the {reviewRequired ? "sample-data" : "manual"} version
+        </button>
+      </div>
+    </>
+  ) : <p className="note">No starter is available until the review is approved.</p>;
 
   function internalWithOps() {
     const internal = toInternal(draft, result);
     internal.notes.push(`Requester outcome: ${outcome.title}`);
     internal.notes.push(`Required operations (capability list ${CAPABILITIES_REVIEWED}):\n${ops.map((o) => `- ${o.label} [${o.detail}]: ${READINESS_LABELS[o.readiness]}`).join("\n")}`);
+    if (outcome.blockers.length) internal.notes.push(`BLOCKERS:\n${outcome.blockers.map((b) => `- ${b}`).join("\n")}`);
+    internal.notes.push(manualAllowed
+      ? `Starter given to the requester (${reviewRequired ? "sample-data version" : "manual version"}):\n${manualText}`
+      : "Starter given to the requester: none. Review pending and policy does not allow a sample-data starter.");
+    internal.notes.push("Build now: disabled by feature flag. No workspace item was created by Build Studio.");
     return internal;
   }
 
@@ -98,18 +141,23 @@ export default function ResultPanel(p: Props) {
     finally { setBusy(false); }
   }
 
+  // F6: no receipt unless the queue returned a request ID.
   const send = (kind: "Build" | "Referral") => attempt(async () => {
-    const { id } = await host.submitRequest({ kind, blueprint: bp, internal: internalWithOps() });
-    return { submitted: { id, kind, at: stamp() }, states: withDrafted(marks) };
+    const r = await host.submitRequest({ kind, blueprint: bp, internal: internalWithOps() });
+    if (!r?.id) throw new Error("No request ID returned");
+    return { submitted: { id: r.id, kind, at: stamp() }, states: withDrafted(marks) };
   }, sendFailed);
 
   const sendForApproval = () => attempt(async () => {
-    const { id } = await host.submitSkillForApproval(new Blob([skillMarkdown(bp)], { type: "text/markdown" }), bp);
-    return { submitted: { id, kind: "Approval", at: stamp() }, states: withDrafted(marks) };
+    const r = await host.submitSkillForApproval(new Blob([skillMarkdown(bp)], { type: "text/markdown" }), bp);
+    if (!r?.id) throw new Error("No request ID returned");
+    return { submitted: { id: r.id, kind: "Approval", at: stamp() }, states: withDrafted(marks) };
   }, sendFailed);
 
+  // Legacy path. Unreachable while FEATURES.buildNow is false. The MVP must create kind "prompt"
+  // with verified readback and open support (see docs/release-blockers.md) before this is switched on.
   const buildForMe = () => attempt(async () => {
-    if (!host.createComponent) { setFallback(true); return null; }
+    if (!FEATURES.buildNow || !host.createComponent) { setFallback(true); return null; }
     const r = await host.createComponent({ kind: "skill", name: bp.task, content: skillMarkdown(bp) });
     if (!r.ok) { setFallback(true); return null; }
     return {
@@ -124,27 +172,20 @@ export default function ResultPanel(p: Props) {
   if (draft.submitted) {
     const s = draft.submitted;
     const built = s.kind === "Built";
+    const rc = receiptCopy(s, demo);
     return (
       <div className="result">
         <div className="result-head done">
-          <div className="q-meta">{built ? "Configured" : "Request sent"}</div>
-          {built ? (
-            <>
-              <h3 className="result-title">Skill configured</h3>
-              <p>Build Studio created the skill in your UAi workspace. It is not active yet. Next: connect what it needs, test it against your example, then put it to use.</p>
-            </>
-          ) : (
-            <>
-              <h3 className="result-title">Request {s.id} sent</h3>
-              <p>Nothing is built yet. Your instructions are drafted and went to the i-Tech team with your answers. {AFTER_SUBMIT}</p>
-              <p className="small muted">Sent {formatDate(s.at)}.</p>
-            </>
-          )}
+          <div className="q-meta">{rc.meta}</div>
+          <h3 className="result-title">{rc.title}</h3>
+          {rc.body.map((b) => <p key={b}>{b}</p>)}
+          <p className="small muted">{demo ? "Saved" : "Received"} {formatDate(s.at)}.</p>
         </div>
-        <StateTracker marks={marks} opsReady={opsReady} selfManaged={built} onMark={confirmState} />
+        {outcome.reviewRequired && <ReviewBlock blockers={outcome.blockers} />}
+        <StateTracker marks={marks} opsReady={opsReady} selfManaged={built && !demo} onMark={confirmState} />
         {built ? <GuideList steps={guide} /> : (
           <>
-            <GuideList steps={[manual]} />
+            {manualSection}
             <button className="btn" onClick={p.onOpenRequests}>Open My requests</button>
           </>
         )}
@@ -152,7 +193,7 @@ export default function ResultPanel(p: Props) {
     );
   }
 
-  const selfBuild = outcome.outcome !== "itech_builds" && (result.tier === 1 || result.tier === 2);
+  const selfBuild = !outcome.reviewRequired && outcome.outcome !== "itech_builds" && (result.tier === 1 || result.tier === 2);
 
   return (
     <div className="result">
@@ -166,9 +207,9 @@ export default function ResultPanel(p: Props) {
         </dl>
       </div>
 
+      {outcome.reviewRequired && <ReviewBlock blockers={outcome.blockers} />}
       {result.provisional && <p className="note">This may change after the i-Tech team reviews it.</p>}
       {match && <p className="small">This matches a common pattern: <strong>{match.recipe.title}</strong>.</p>}
-      {result.governance && <p className="note">Because this involves student or HR information, the i-Tech team adds a governance review.</p>}
       {result.reasons.length + result.hardStops.length > 0 && (
         <details className="why">
           <summary>Why this result</summary>
@@ -195,15 +236,18 @@ export default function ResultPanel(p: Props) {
       {selfBuild ? (
         <><h3 className="sub">Step-by-step guide</h3><GuideList steps={guide} /></>
       ) : (
-        <><h3 className="sub">Use it today</h3><GuideList steps={[manual]} /></>
+        <><h3 className="sub">{reviewRequired ? "Practice with sample data" : "Use it today"}</h3>{manualSection}</>
       )}
 
       {selfBuild && result.tier === 2 && (
-        <div className="result-actions">
-          {host.createComponent && !fallback && <button className="btn" disabled={busy} onClick={buildForMe}>{busy ? "Building" : "Build it for me"}</button>}
-          <button className="btn-ghost" onClick={() => download(skillFileName(bp), skillMarkdown(bp))}>Download SKILL.md</button>
-          {(!host.createComponent || fallback) && <button className="btn" disabled={busy} onClick={sendForApproval}>{busy ? "Sending" : "Send to i-Tech for approval"}</button>}
-        </div>
+        <>
+          <div className="result-actions">
+            {canBuild && <button className="btn" disabled={busy} onClick={buildForMe}>{busy ? "Saving" : "Build now"}</button>}
+            <button className="btn-ghost" onClick={() => download(skillFileName(bp), skillMarkdown(bp))}>Download SKILL.md</button>
+            {!canBuild && <button className="btn" disabled={busy} onClick={sendForApproval}>{busy ? "Sending" : "Send to i-Tech for approval"}</button>}
+          </div>
+          {!FEATURES.buildNow && <p className="small muted">Build now isn't available yet. Download the file and add it yourself, or send it to i-Tech for approval.</p>}
+        </>
       )}
 
       {!selfBuild && outcome.submitKind && (
@@ -223,7 +267,9 @@ export default function ResultPanel(p: Props) {
             </>
           )}
           <div className="result-actions">
-            <button className="btn" disabled={busy} onClick={() => send(outcome.submitKind ?? "Build")}>{busy ? "Sending" : "Send to the i-Tech team"}</button>
+            <button className="btn" disabled={busy} onClick={() => send(outcome.submitKind ?? "Build")}>
+              {busy ? "Sending" : demo ? "Save the request (demo)" : "Send to the i-Tech team"}
+            </button>
           </div>
         </>
       )}

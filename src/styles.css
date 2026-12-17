@@ -164,3 +164,7 @@ details.examples > summary { cursor:pointer; color:var(--blue); font-weight:600;
 .mic.on { background:#fde8e8; border-color:#c0392b; color:#7a1010; }
 .coach { background:var(--row); border-left:4px solid var(--blue); border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:10px; }
 .brand-logo { border-radius:6px; }
+
+/* Step 1, zip 1 */
+.review-block { border-left:4px solid var(--orange); }
+.review-block ul { margin:6px 0 0 18px; padding:0; }

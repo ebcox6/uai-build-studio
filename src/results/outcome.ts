@@ -11,11 +11,28 @@ export interface OutcomeView {
   needsHelp: string;
   nextOwner: string;
   submitKind: "Build" | "Referral" | null;
+  reviewRequired: boolean;
+  blockers: string[];
+}
+
+export interface OutcomeContext { reviewRequired?: boolean; reviewReason?: string; sanitizedAllowed?: boolean; }
+
+export const REVIEW_CATEGORIES = ["HR or personnel", "Student", "Health"];
+export const PLATFORM_REVIEW_BLOCKER =
+  "Platform blocker: UAi has not yet confirmed that it enforces this review before real data is used. Until it does, i-Tech holds the review by hand.";
+
+export function reviewReason(categories: string[]): string {
+  const words = categories.map((c) => (c === "HR or personnel" ? c : c.toLowerCase()));
+  const list = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0] ?? "";
+  return list
+    ? `This involves ${list} information, which needs an i-Tech governance review before real records are used.`
+    : "This needs an i-Tech governance review before real records are used.";
 }
 
 const names = (ops: CheckedOp[]) => ops.map((o) => o.label.toLowerCase()).join("; ");
+type Core = Omit<OutcomeView, "reviewRequired" | "blockers">;
 
-export function decideOutcome(result: TierResult, ops: CheckedOp[]): OutcomeView {
+function baseOutcome(result: TierResult, ops: CheckedOp[]): Core {
   const blockers = ops.filter((o) => o.readiness !== "ready");
   const hard = ops.filter((o) => o.readiness === "custom" || (o.readiness === "unsupported" && !o.workaround));
   const connectOnly = blockers.length > 0 && blockers.every((o) => o.readiness === "connect");
@@ -31,7 +48,6 @@ export function decideOutcome(result: TierResult, ops: CheckedOp[]): OutcomeView
       submitKind: "Referral",
     };
   }
-
   if (result.tier === 4 || hard.length) {
     return {
       outcome: "itech_builds",
@@ -42,7 +58,6 @@ export function decideOutcome(result: TierResult, ops: CheckedOp[]): OutcomeView
       submitKind: "Build",
     };
   }
-
   if (result.tier === 3 || blockers.length) {
     return {
       outcome: "start_now",
@@ -55,7 +70,6 @@ export function decideOutcome(result: TierResult, ops: CheckedOp[]): OutcomeView
       submitKind: "Build",
     };
   }
-
   return {
     outcome: "use_now",
     title: "Use it now",
@@ -63,5 +77,25 @@ export function decideOutcome(result: TierResult, ops: CheckedOp[]): OutcomeView
     needsHelp: "Nothing. Every operation it needs is available.",
     nextOwner: "You: set it up, then test it against your example.",
     submitKind: null,
+  };
+}
+
+// F2: a pending governance review is a blocker. It can never show as "Use it now" or "Nothing".
+export function decideOutcome(result: TierResult, ops: CheckedOp[], ctx: OutcomeContext = {}): OutcomeView {
+  const base = baseOutcome(result, ops);
+  if (!ctx.reviewRequired) return { ...base, reviewRequired: false, blockers: [] };
+  const reason = ctx.reviewReason ?? reviewReason([]);
+  const wasUseNow = base.outcome === "use_now";
+  return {
+    outcome: wasUseNow ? "start_now" : base.outcome,
+    title: wasUseNow ? "Start now, i-Tech finishes" : base.title,
+    canUseNow: ctx.sanitizedAllowed
+      ? "Only for practice with made-up or de-identified data, using the sample-data version below. Not with real records yet."
+      : "Not yet. Real use waits for the review.",
+    needsHelp: `Review required. ${reason}${wasUseNow ? "" : ` Also: ${base.needsHelp}`}`,
+    nextOwner: result.tier === "R" ? base.nextOwner : "The i-Tech team reviews it after you send the request. Real records stay out until they approve it.",
+    submitKind: base.submitKind ?? "Build",
+    reviewRequired: true,
+    blockers: [reason, PLATFORM_REVIEW_BLOCKER],
   };
 }

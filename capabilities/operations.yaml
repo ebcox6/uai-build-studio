@@ -25,6 +25,11 @@ operations:
   - { id: m365.files.write, label: "Save or change OneDrive or SharePoint files", status: not_verified }
 
   - { id: teams.read, label: "Read Teams messages", status: not_verified }
+  - { id: teams.draft, label: "Prepare a Teams message draft in the chat", status: supported }
+  - id: teams.handoff
+    label: "Hand the draft to a supervisor in Teams"
+    status: not_verified
+    workaround: "Build Studio can't hand it off in Teams yet. You get the draft in chat and pass it to your supervisor."
   - id: teams.post
     label: "Post to Teams"
     status: not_verified

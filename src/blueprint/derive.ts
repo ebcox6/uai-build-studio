@@ -5,6 +5,7 @@ import { CHECKPOINTS, QUESTION_LABELS, type Question } from "../interview/bank";
 import { displayAnswer, isConfirmed, sourcesFrom } from "../interview/engine";
 import { resolveSource, type SourceStatus } from "./connectors";
 import { detectSystems } from "./detect";
+import { splitClauses, isNegated, teamsIntent } from "./teams";
 
 export type FlowId = "trigger" | "sources" | "steps" | "output" | "review";
 export interface FlowBox { id: FlowId; qid: string; label: string; hint: string; text?: string; details: string[]; status: Confidence; }
@@ -69,8 +70,9 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
   const steps = text(a.q07);
   const shape = text(a.q08);
   const out = asRecord(a.q09);
-  const outputText = out?.format
-    ? `${out.format}${out.destination ? `, delivered ${DEST_PHRASE[out.destination] ?? out.destination}` : ""}` : undefined;
+  const teamsDraft = teamsIntent(d).draft;
+  const outputText = teamsDraft ? "Teams message draft, shown in the chat"
+    : out?.format ? `${out.format}${out.destination ? `, delivered ${DEST_PHRASE[out.destination] ?? out.destination}` : ""}` : undefined;
   const action = typeof a.q10 === "string" ? a.q10 : undefined;
   const review = typeof a.q11 === "string" ? a.q11 : undefined;
 
@@ -133,7 +135,8 @@ export function deriveBlueprint(d: StudioDraft, qs: Question[], apps: ConnectedA
   if (action === MAKE_CHANGES && review === "Runs on its own") {
     open.push("Changes would happen with no one reviewing them first. The i-Tech team will review this design.");
   }
-  if (action === MAKE_CHANGES && /\b(send|email|reply)/i.test(d.branches.q10 ?? "")) {
+  const mailAsked = splitClauses(d.branches.q10 ?? "").some((c) => !isNegated(c) && /\b(send|email|reply)/i.test(c) && !/\b(teams|channels?)\b/i.test(c));
+  if (action === MAKE_CHANGES && mailAsked) {
     open.push("UAi saves email drafts but does not send mail. Sending automatically needs a custom build.");
   }
 

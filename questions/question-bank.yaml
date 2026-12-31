@@ -100,7 +100,7 @@ questions:
     input: multi_choice
     options:
       business: ["Outlook email", "Calendar", "OneDrive or SharePoint files", "Teams",
-                 "ConnectWise", "Acumatica", "Files I upload", "The web", "Something else"]
+                 "ConnectWise", "Acumatica", "Text I paste in chat", "Files I upload", "The web", "Something else"]
     maps_to: inputs[].system
     after: connector_research
 

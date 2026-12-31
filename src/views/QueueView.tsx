@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { HostAdapter } from "../../host/adapter";
 import type { QueueItem, QueueStatus } from "../../schema/queue-item";
 import { formatDate } from "../host";
+import { DEMO_NOTICE } from "../config/features";
 
 const STATUSES: QueueStatus[] = [
   "New",
@@ -12,7 +13,8 @@ const STATUSES: QueueStatus[] = [
   "Closed",
 ];
 
-export default function QueueView({ host }: { host: HostAdapter }) {
+export default function QueueView({ host, demo = false }: { host: HostAdapter; demo?: boolean }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [status, setStatus] = useState<QueueStatus | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export default function QueueView({ host }: { host: HostAdapter }) {
           </select>
         </label>
       </div>
-      <p className="muted small">i-Tech admins only. Requests from every client organization arrive here.</p>
+      <p className="muted small">{demo ? DEMO_NOTICE : "i-Tech admins only. Requests from every client organization arrive here."}</p>
       {error && <p className="error-inline">{error}</p>}
       {!error && items === null && <p className="muted">Loading the queue</p>}
       {items && items.length === 0 && (
@@ -60,21 +62,47 @@ export default function QueueView({ host }: { host: HostAdapter }) {
               <th>Kind</th>
               <th>Tier</th>
               <th>Status</th>
-              <th>Submitted</th>
+              <th>{demo ? "Saved" : "Submitted"}</th>
+              <th>Details</th>
             </tr>
           </thead>
           <tbody>
             {items.map((q) => (
-              <tr key={q.id}>
+              <Fragment key={q.id}>
+              <tr>
                 <td>{q.id}</td>
                 <td>{q.blueprint.requester.orgName}</td>
                 <td>{q.blueprint.requester.name}</td>
                 <td>{q.blueprint.task}</td>
                 <td>{q.kind}</td>
                 <td>{String(q.blueprint.routing.tier)}</td>
-                <td>{q.status}</td>
+                <td>{demo ? (q.status === "New" ? "Saved in this browser, not sent" : q.status) : q.status}</td>
                 <td>{formatDate(q.submittedAt)}</td>
+                <td>
+                  <button type="button" className="link-btn" aria-expanded={!!open[q.id]} onClick={() => setOpen((o) => ({ ...o, [q.id]: !o[q.id] }))}>
+                    {open[q.id] ? "Hide" : "Details"}
+                  </button>
+                </td>
               </tr>
+              {open[q.id] && (
+                <tr>
+                  <td colSpan={9}>
+                    <div className="small"><strong>Blueprint inputs</strong></div>
+                    <ul className="reasons">
+                      {q.blueprint.inputs.length
+                        ? q.blueprint.inputs.map((i, n) => <li key={n}><strong>{i.system}:</strong> {i.scope}</li>)
+                        : <li className="muted">None</li>}
+                    </ul>
+                    <div className="small"><strong>Internal notes</strong> (includes technical answers)</div>
+                    <ul className="reasons">
+                      {q.internal.notes.length
+                        ? q.internal.notes.map((n, k) => <li key={k}>{n}</li>)
+                        : <li className="muted">None</li>}
+                    </ul>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

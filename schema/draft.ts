@@ -23,4 +23,5 @@ export interface StudioDraft {
   unknowns?: string[];
   assumed?: string[];
   later?: string[];
+  working?: Record<string, Record<string, unknown>>;
 }

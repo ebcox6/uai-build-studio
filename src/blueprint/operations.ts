@@ -2,9 +2,10 @@ import { parse } from "yaml";
 import raw from "../../capabilities/operations.yaml?raw";
 import type { ConnectedApp } from "../../host/adapter";
 import type { Answer, StudioDraft } from "../../schema/draft";
-import { sourcesFrom } from "../interview/engine";
+import { scopedSources, sourcesFrom } from "../interview/engine";
 import { MAKE_CHANGES } from "./derive";
 import { detectSystems } from "./detect";
+import { stripNegated, splitClauses, isNegated, teamsIntent } from "./teams";
 
 type OpStatus = "supported" | "supported_after_connecting" | "not_verified" | "not_supported" | "needs_custom";
 export type OpReadiness = "ready" | "connect" | "unverified" | "unsupported" | "custom";
@@ -37,18 +38,22 @@ const SOURCE_OPS: Record<string, string> = {
   ConnectWise: "connectwise.read",
   Acumatica: "acumatica.read",
   "Files I upload": "chat.files",
+  "Text I paste in chat": "chat.files",
   "The web": "web.search",
   "Student information system": "sis.read",
   "Learning management system": "lms.read",
 };
 
+// Ledger, journal and monthly close posting is accounting, not social or Teams posting.
+const LEDGER_POST_RE = /\b(ledger|journal|monthly close|general ledger)\b/i;
+const ERP_RE = /acumatica|\berp\b|invoice|sales order|purchase order/i;
+
 const WRITE_OPS: Array<[RegExp, string]> = [
-  [/calendar|meeting|event/i, "m365.calendar.write"],
+  [/calendar|\bmeeting(?!\s+notes?\b)|\bevents?\b/i, "m365.calendar.write"],
   [/onedrive|sharepoint|\bfiles?\b|folder/i, "m365.files.write"],
-  [/teams|channel/i, "teams.post"],
   [/connectwise|ticket/i, "connectwise.write"],
-  [/acumatica|\berp\b|invoice|sales order|purchase order/i, "acumatica.write"],
-  [/instagram|facebook|youtube|tiktok|linkedin|social|\bpost(s|ing)?\b/i, "social.post"],
+  [ERP_RE, "acumatica.write"],
+  [/instagram|facebook|youtube|tiktok|linkedin|\bsocial media\b/i, "social.post"],
 ];
 
 const IMAGE_RE = /\b(images?|graphics?|pictures?|illustrations?|concept art|visuals?)\b/i;
@@ -98,15 +103,19 @@ export function requiredOperations(d: StudioDraft, apps: ConnectedApp[]): Checke
   const trigger = typeof a.q04 === "string" ? a.q04 : "";
   const scheduled = trigger === "On a schedule";
   if (scheduled) add("uai.scheduled_task", d.branches.q04 || "On a schedule");
-  if (trigger !== "" && trigger !== "When I ask for it" && sourcesFrom(d).includes("Files I upload")) {
+  const pastedOnly = sourcesFrom(d).includes("Text I paste in chat") && scopedSources(d).length === 0;
+  if (trigger !== "" && trigger !== "When I ask for it" && (sourcesFrom(d).includes("Files I upload") || pastedOnly)) {
     add("chat.files.unattended", "Use uploaded files when no one is there to upload them");
   }
   if (trigger === "When something new arrives or changes") add("uai.watch", d.branches.q04 || "When something new arrives");
 
   const out = rec(a.q09);
   const dest = out.destination ?? "";
+  const teams = teamsIntent(d);
   if (dest === "Email draft") add("m365.mail.draft", "Deliver the result as an email draft");
-  if (dest === "Teams") add("teams.post", "Deliver the result in Teams");
+  if (teams.draft && a.q10 !== MAKE_CHANGES) add("teams.draft", "Teams message draft, shown in the chat");
+  if (teams.handoff) add("teams.handoff", "Pass the draft to a supervisor in Teams");
+  if (teams.publish) add("teams.post", "Post or send a message to Teams or a channel");
   if (dest === "A dashboard or tracker") add("uai.dashboard", "Show results in a dashboard or tracker");
   if (dest === "Scheduled results inbox") add("uai.scheduled_task", "Deliver to the Scheduled results inbox");
   if (dest === "A document" || FILE_FORMAT_RE.test(out.format ?? "")) {
@@ -115,10 +124,20 @@ export function requiredOperations(d: StudioDraft, apps: ConnectedApp[]): Checke
 
   if (a.q10 === MAKE_CHANGES) {
     const what = d.branches.q10 ?? "";
+    const live = stripNegated(what);
     let matched = false;
-    if (/\b(send|email|reply|mail)/i.test(what)) { add("m365.mail.send", what); matched = true; }
-    for (const [re, id] of WRITE_OPS) if (re.test(what)) { add(id, what); matched = true; }
-    if (!matched) add("other.write", what || "Changes not described yet");
+    // Email sending is any non-negated clause about email, unless it is a Teams or channel message.
+    const mailClause = splitClauses(what).some((c) => !isNegated(c) && /\b(send|email|reply|mail)/i.test(c) && !/\b(teams|channels?)\b/i.test(c));
+    if (mailClause) { add("m365.mail.send", what); matched = true; }
+    for (const [re, id] of WRITE_OPS) {
+      if (!re.test(live)) continue;
+      if (id === "social.post" && LEDGER_POST_RE.test(live)) continue; // ledger posting is not social
+      add(id, what); matched = true;
+    }
+    // Ledger, journal or monthly close posting without an ERP or invoice reference is other.write.
+    if (LEDGER_POST_RE.test(live) && !ERP_RE.test(live)) { add("other.write", what); matched = true; }
+    if (!matched && live.trim()) add("other.write", what);
+    if (!live.trim() && !matched && !what.trim()) add("other.write", "Changes not described yet");
   }
 
   const said = [a.q01, a.q07].map((x) => (typeof x === "string" ? x : "")).join(" ");

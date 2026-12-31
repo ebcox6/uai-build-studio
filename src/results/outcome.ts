@@ -2,7 +2,7 @@ import type { CheckedOp } from "../blueprint/operations";
 import { REFERRAL_PHRASE, type TierResult } from "./scoring";
 
 // Three outcomes the requester sees. The five internal tiers stay on the queue item.
-export type Outcome = "use_now" | "start_now" | "itech_builds";
+export type Outcome = "use_now" | "start_now" | "itech_builds" | "provisional";
 
 export interface OutcomeView {
   outcome: Outcome;
@@ -15,11 +15,17 @@ export interface OutcomeView {
   blockers: string[];
 }
 
-export interface OutcomeContext { reviewRequired?: boolean; reviewReason?: string; sanitizedAllowed?: boolean; }
+export interface OutcomeContext {
+  reviewRequired?: boolean; reviewReason?: string; sanitizedAllowed?: boolean;
+  gaps?: string[]; demo?: boolean;
+}
 
 export const REVIEW_CATEGORIES = ["HR or personnel", "Student", "Health"];
 export const PLATFORM_REVIEW_BLOCKER =
   "Platform blocker: UAi has not yet confirmed that it enforces this review before real data is used. Until it does, i-Tech holds the review by hand.";
+
+export const DEMO_REVIEW_BLOCKER = "This demo does not start a review.";
+export const DEMO_OWNER = "You. This demo can't send anything to i-Tech; saving keeps the request in this browser only.";
 
 export function reviewReason(categories: string[]): string {
   const words = categories.map((c) => (c === "HR or personnel" ? c : c.toLowerCase()));
@@ -81,21 +87,43 @@ function baseOutcome(result: TierResult, ops: CheckedOp[]): Core {
 }
 
 // F2: a pending governance review is a blocker. It can never show as "Use it now" or "Nothing".
+// Open items make the result a provisional draft, which never reads as ready to set up or run.
 export function decideOutcome(result: TierResult, ops: CheckedOp[], ctx: OutcomeContext = {}): OutcomeView {
   const base = baseOutcome(result, ops);
-  if (!ctx.reviewRequired) return { ...base, reviewRequired: false, blockers: [] };
+  const gaps = (ctx.gaps ?? []).filter(Boolean);
   const reason = ctx.reviewReason ?? reviewReason([]);
-  const wasUseNow = base.outcome === "use_now";
-  return {
-    outcome: wasUseNow ? "start_now" : base.outcome,
-    title: wasUseNow ? "Start now, i-Tech finishes" : base.title,
-    canUseNow: ctx.sanitizedAllowed
-      ? "Only for practice with made-up or de-identified data, using the sample-data version below. Not with real records yet."
-      : "Not yet. Real use waits for the review.",
-    needsHelp: `Review required. ${reason}${wasUseNow ? "" : ` Also: ${base.needsHelp}`}`,
-    nextOwner: result.tier === "R" ? base.nextOwner : "The i-Tech team reviews it after you send the request. Real records stay out until they approve it.",
-    submitKind: base.submitKind ?? "Build",
-    reviewRequired: true,
-    blockers: [reason, PLATFORM_REVIEW_BLOCKER],
-  };
+  let view: OutcomeView;
+
+  if (gaps.length) {
+    view = {
+      outcome: "provisional",
+      title: "Provisional draft",
+      canUseNow: "Only as a draft to think it through. It is not ready to set up or run.",
+      needsHelp: `Still unresolved: ${gaps.join("; ")}.${ctx.reviewRequired ? ` ${reason}` : ""}`,
+      nextOwner: "You: answer the open items, then send the request to the i-Tech team.",
+      submitKind: base.submitKind ?? "Build",
+      reviewRequired: !!ctx.reviewRequired,
+      blockers: ctx.reviewRequired ? [reason, ctx.demo ? DEMO_REVIEW_BLOCKER : PLATFORM_REVIEW_BLOCKER] : [],
+    };
+  } else if (!ctx.reviewRequired) {
+    view = { ...base, reviewRequired: false, blockers: [] };
+  } else {
+    const wasUseNow = base.outcome === "use_now";
+    view = {
+      outcome: wasUseNow ? "start_now" : base.outcome,
+      title: wasUseNow ? "Start now, i-Tech finishes" : base.title,
+      canUseNow: ctx.sanitizedAllowed
+        ? "Only for practice with made-up or de-identified data, using the sample-data version below. Not with real records yet."
+        : "Not yet. Real use waits for the review.",
+      needsHelp: `Review required. ${reason}${wasUseNow ? "" : ` Also: ${base.needsHelp}`}`,
+      nextOwner: result.tier === "R" ? base.nextOwner : "The i-Tech team reviews it after you send the request. Real records stay out until they approve it.",
+      submitKind: base.submitKind ?? "Build",
+      reviewRequired: true,
+      blockers: [reason, ctx.demo ? DEMO_REVIEW_BLOCKER : PLATFORM_REVIEW_BLOCKER],
+    };
+  }
+
+  // In the demo nothing reaches i-Tech, so no owner may be promised i-Tech action.
+  if (ctx.demo && /i-tech/i.test(view.nextOwner)) view = { ...view, nextOwner: DEMO_OWNER };
+  return view;
 }

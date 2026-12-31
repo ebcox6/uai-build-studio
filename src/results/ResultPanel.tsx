@@ -3,14 +3,14 @@ import type { ConnectedApp, HostAdapter, UaiUser } from "../../host/adapter";
 import type { StudioDraft } from "../../schema/draft";
 import type { CompletionState, Evidence, StateMark } from "../../schema/states";
 import type { BlueprintView } from "../blueprint/derive";
-import { CAPABILITIES_REVIEWED, READINESS_LABELS, allReady, requiredOperations } from "../blueprint/operations";
+import { CAPABILITIES_REVIEWED, READINESS_LABELS, allReady } from "../blueprint/operations";
 import { FEATURES, isDemoEnv } from "../config/features";
 import { formatDate } from "../host";
-import { TECHNICAL } from "../interview/bank";
+import { TECHNICAL, type Question } from "../interview/bank";
 import { toBlueprint, toInternal } from "./build";
 import { buildGuide, type GuideStep } from "./guide";
 import { manualFileName, manualPromptText } from "./manual";
-import { REVIEW_CATEGORIES, decideOutcome, reviewReason } from "./outcome";
+import { outcomeFor } from "./outcomeFor";
 import { receiptCopy } from "./receipt";
 import type { RecipeMatch } from "./recipes";
 import type { TierResult } from "./scoring";
@@ -19,7 +19,8 @@ import StateTracker from "./StateTracker";
 
 interface Props {
   draft: StudioDraft; view: BlueprintView; user: UaiUser; host: HostAdapter; match: RecipeMatch | null;
-  result: TierResult; apps?: ConnectedApp[]; onUpdate: (patch: Partial<StudioDraft>) => void; onOpenRequests: () => void;
+  result: TierResult; apps?: ConnectedApp[]; questions: Question[]; onUpdate: (patch: Partial<StudioDraft>) => void; onOpenRequests: () => void;
+  onEdit?: (qid: string) => void;
 }
 
 function download(name: string, text: string) {
@@ -71,7 +72,7 @@ function ReviewBlock({ blockers }: { blockers: string[] }) {
 }
 
 export default function ResultPanel(p: Props) {
-  const { draft, view, user, host, match, result } = p;
+  const { draft, view, user, host, match, result, questions } = p;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallback, setFallback] = useState(false);
@@ -79,17 +80,18 @@ export default function ResultPanel(p: Props) {
 
   const bp = useMemo(() => toBlueprint(draft, view, user, result, match), [draft, view, user, result, match]);
   const guide = useMemo(() => buildGuide(bp), [bp]);
-  const ops = useMemo(() => requiredOperations(draft, p.apps ?? []), [draft, p.apps]);
-  const sensitive = view.sensitivity.filter((s) => REVIEW_CATEGORIES.includes(s));
-  const reviewRequired = result.governance || sensitive.length > 0;
-  const outcome = decideOutcome(result, ops, {
-    reviewRequired, reviewReason: reviewReason(sensitive), sanitizedAllowed: FEATURES.sanitizedStarterWhenReviewPending,
-  });
+  const { ops, reviewRequired, gaps, outcome } = useMemo(
+    () => outcomeFor({ draft, view, result, apps: p.apps, questions, demo }),
+    [draft, view, result, p.apps, questions, demo]);
+  const provisional = gaps.length > 0;
+  const gapLabels = gaps.map((g) => g.label);
   const opsReady = allReady(ops);
   const marks = draft.states ?? [];
   const technical = draft.technical ?? {};
   const stamp = () => new Date().toISOString();
-  const sendFailed = "We could not send your request. Your answers are saved, so try again in a moment.";
+  const sendFailed = demo
+    ? "Demo: we could not save your request. Your answers stay on this page, so try again in a moment."
+    : "We could not send your request. Your answers are saved, so try again in a moment.";
   const canBuild = FEATURES.buildNow && !!host.createComponent && !fallback;
 
   const mark = (state: CompletionState, evidence: Evidence, note?: string): StateMark => ({ state, at: stamp(), by: user.email, evidence, note });
@@ -97,8 +99,8 @@ export default function ResultPanel(p: Props) {
 
   // F1 and F2: the starter is generated separately from the full build, and is sample-data only while a review is pending.
   const manualAllowed = !reviewRequired || FEATURES.sanitizedStarterWhenReviewPending;
-  const manualText = manualPromptText(bp, { sanitized: reviewRequired });
-  const manualName = manualFileName(bp, reviewRequired);
+  const manualText = manualPromptText(bp, { sanitized: reviewRequired, gaps: gapLabels });
+  const manualName = manualFileName(bp, reviewRequired, provisional);
   const manual: GuideStep = reviewRequired
     ? {
       title: "Practice with made-up data only",
@@ -127,6 +129,7 @@ export default function ResultPanel(p: Props) {
     internal.notes.push(`Requester outcome: ${outcome.title}`);
     internal.notes.push(`Required operations (capability list ${CAPABILITIES_REVIEWED}):\n${ops.map((o) => `- ${o.label} [${o.detail}]: ${READINESS_LABELS[o.readiness]}`).join("\n")}`);
     if (outcome.blockers.length) internal.notes.push(`BLOCKERS:\n${outcome.blockers.map((b) => `- ${b}`).join("\n")}`);
+    if (provisional) internal.notes.push(`OPEN ITEMS (provisional draft, not yet answered):\n${gapLabels.map((g) => `- ${g}`).join("\n")}`);
     internal.notes.push(manualAllowed
       ? `Starter given to the requester (${reviewRequired ? "sample-data version" : "manual version"}):\n${manualText}`
       : "Starter given to the requester: none. Review pending and policy does not allow a sample-data starter.");
@@ -171,6 +174,7 @@ export default function ResultPanel(p: Props) {
 
   if (draft.submitted) {
     const s = draft.submitted;
+    const receiptAnswers = TECHNICAL.filter((t) => (technical[t.id] ?? "").trim() !== "");
     const built = s.kind === "Built";
     const rc = receiptCopy(s, demo);
     return (
@@ -181,8 +185,16 @@ export default function ResultPanel(p: Props) {
           {rc.body.map((b) => <p key={b}>{b}</p>)}
           <p className="small muted">{demo ? "Saved" : "Received"} {formatDate(s.at)}.</p>
         </div>
+        {receiptAnswers.length > 0 && (
+          <>
+            <h3 className="sub">Your technical answers</h3>
+            <dl className="playback">
+              {receiptAnswers.map((t) => <div key={t.id}><dt>{t.prompt}</dt><dd>{technical[t.id]}</dd></div>)}
+            </dl>
+          </>
+        )}
         {outcome.reviewRequired && <ReviewBlock blockers={outcome.blockers} />}
-        <StateTracker marks={marks} opsReady={opsReady} selfManaged={built && !demo} onMark={confirmState} />
+        <StateTracker marks={marks} opsReady={opsReady && !provisional} selfManaged={built && !demo} onMark={confirmState} demo={demo} />
         {built ? <GuideList steps={guide} /> : (
           <>
             {manualSection}
@@ -193,7 +205,8 @@ export default function ResultPanel(p: Props) {
     );
   }
 
-  const selfBuild = !outcome.reviewRequired && outcome.outcome !== "itech_builds" && (result.tier === 1 || result.tier === 2);
+  // A provisional draft never offers a self-build guide, SKILL.md or an approval request.
+  const selfBuild = !provisional && !outcome.reviewRequired && outcome.outcome !== "itech_builds" && (result.tier === 1 || result.tier === 2);
 
   return (
     <div className="result">
@@ -236,7 +249,28 @@ export default function ResultPanel(p: Props) {
       {selfBuild ? (
         <><h3 className="sub">Step-by-step guide</h3><GuideList steps={guide} /></>
       ) : (
-        <><h3 className="sub">{reviewRequired ? "Practice with sample data" : "Use it today"}</h3>{manualSection}</>
+        <>
+          {provisional ? (
+            <>
+              <h3 className="sub">Provisional draft</h3>
+              <h4 className="sub">Open items</h4>
+              <ul className="ops">
+                {gaps.map((g) => (
+                  <li key={`${g.qid}-${g.label}`}>
+                    <div className="op-top">
+                      <span>{g.label}</span>
+                      {p.onEdit && <button type="button" className="btn-ghost" onClick={() => p.onEdit?.(g.qid)}>Answer this</button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="note">This list is incomplete until the open items are answered.</p>
+            </>
+          ) : (
+            <h3 className="sub">{reviewRequired ? "Practice with sample data" : "Use it today"}</h3>
+          )}
+          {manualSection}
+        </>
       )}
 
       {selfBuild && result.tier === 2 && (
@@ -244,9 +278,9 @@ export default function ResultPanel(p: Props) {
           <div className="result-actions">
             {canBuild && <button className="btn" disabled={busy} onClick={buildForMe}>{busy ? "Saving" : "Build now"}</button>}
             <button className="btn-ghost" onClick={() => download(skillFileName(bp), skillMarkdown(bp))}>Download SKILL.md</button>
-            {!canBuild && <button className="btn" disabled={busy} onClick={sendForApproval}>{busy ? "Sending" : "Send to i-Tech for approval"}</button>}
+            {!canBuild && <button className="btn" disabled={busy} onClick={sendForApproval}>{busy ? "Sending" : demo ? "Save for approval (demo)" : "Send to i-Tech for approval"}</button>}
           </div>
-          {!FEATURES.buildNow && <p className="small muted">Build now isn't available yet. Download the file and add it yourself, or send it to i-Tech for approval.</p>}
+          {!FEATURES.buildNow && <p className="small muted">{demo ? "Demo: build now isn't available. Download the file and add it yourself, or save it for approval (demo)." : "Build now isn't available yet. Download the file and add it yourself, or send it to i-Tech for approval."}</p>}
         </>
       )}
 
@@ -268,7 +302,7 @@ export default function ResultPanel(p: Props) {
           )}
           <div className="result-actions">
             <button className="btn" disabled={busy} onClick={() => send(outcome.submitKind ?? "Build")}>
-              {busy ? "Sending" : demo ? "Save the request (demo)" : "Send to the i-Tech team"}
+              {busy ? (demo ? "Saving" : "Sending") : demo ? "Save it as a request (demo)" : "Send to the i-Tech team"}
             </button>
           </div>
         </>
@@ -280,7 +314,7 @@ export default function ResultPanel(p: Props) {
         </p>
       )}
 
-      <StateTracker marks={marks} opsReady={opsReady} selfManaged={selfBuild} onMark={confirmState} />
+      <StateTracker marks={marks} opsReady={opsReady && !provisional} selfManaged={selfBuild} onMark={confirmState} demo={demo} />
       {error && <p className="error-inline" role="alert">{error}</p>}
     </div>
   );

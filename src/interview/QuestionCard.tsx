@@ -1,10 +1,10 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { Answer, Step } from "../../schema/draft";
 import { SECTION_LABELS, type Question } from "./bank";
 import Dictation from "./Dictation";
 import { FIELD_LABELS, KEEP_TOGETHER, NUMBER_FIELDS, OPTIONAL_FIELDS, OTHER_PREFIX, displayAnswer, splitIdeas } from "./engine";
 import { suggestFields } from "./fieldHints";
-import { SCHEDULE_DAYS, SCHEDULE_TIMES, TIMEZONES, defaultTimezone, formatSchedule, parseSchedule } from "./schedule";
+import { SCHEDULE_DAYS, SCHEDULE_TIMES, TIMEZONES, formatSchedule, schedulePrefill } from "./schedule";
 
 const NONE = "None of these";
 const OTHER = "Something else";
@@ -14,6 +14,9 @@ interface Props {
   question: Question; step: Step; stored?: Answer; mainAnswer?: Answer; examples: string[]; sources: string[];
   hintText?: string; canBack: boolean; onSubmit: (v: Answer) => void; onSkip: () => void; onBack: () => void;
   onUnsure?: () => void; onAssume?: (v: Answer) => void;
+  working?: Record<string, unknown>; onWorking?: (w: Record<string, unknown>) => void;
+  onChooseSource?: () => void;
+  goal?: string;
 }
 
 const sentence = (s: string) => {
@@ -33,33 +36,54 @@ export default function QuestionCard(p: Props) {
     : step.kind === "branch" ? q.branches[String(p.mainAnswer)] ?? q.prompt
     : step.kind === "followup" ? q.followUp ?? q.prompt : q.prompt;
 
-  const initRecord: Record<string, string> = s && typeof s === "object" && !Array.isArray(s) ? s : {};
-  const initText = typeof s === "string" ? s : "";
-  const initSched = parseSchedule(initText);
+  // Unsaved working values for this step win over the stored answer, key by key.
+  const W = p.working ?? {};
+  const w = <T,>(k: string, fallback: T): T => (W[k] !== undefined ? (W[k] as T) : fallback);
+  const storedRecord: Record<string, string> = s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  const storedText = typeof s === "string" ? s : "";
   const storedList = Array.isArray(s) ? s : [];
 
+  const initRecord = w<Record<string, string>>("record", storedRecord);
+  const initText = w<string>("text", storedText);
+  const prefill = schedulePrefill(storedText, p.goal ?? "");
+  const initSched = { days: w<string>("days", prefill.days), time: w<string>("time", prefill.time), timezone: w<string>("zone", prefill.timezone) };
+
   const [text, setText] = useState(initText);
-  const [otherChoice, setOtherChoice] = useState(kind === "choice" && q.allowOther && initText !== "" && !q.options.includes(initText));
-  const [multi, setMulti] = useState<string[]>(kind === "fields_pick"
+  const [otherChoice, setOtherChoice] = useState(w<boolean>("otherChoice", kind === "choice" && q.allowOther && storedText !== "" && !q.options.includes(storedText)));
+  const [multi, setMulti] = useState<string[]>(w<string[]>("multi", kind === "fields_pick"
     ? storedList.filter((v) => !v.startsWith(OTHER_PREFIX))
-    : storedList.map((v) => (v.startsWith(OTHER_PREFIX) ? OTHER : v)));
-  const [other, setOther] = useState(storedList.find((v) => v.startsWith(OTHER_PREFIX))?.slice(OTHER_PREFIX.length) ?? "");
+    : storedList.map((v) => (v.startsWith(OTHER_PREFIX) ? OTHER : v))));
+  const [other, setOther] = useState(w<string>("other", storedList.find((v) => v.startsWith(OTHER_PREFIX))?.slice(OTHER_PREFIX.length) ?? ""));
   const [record, setRecord] = useState<Record<string, string>>(initRecord);
   const [customField, setCustomField] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {};
     Object.entries(q.fieldOptions).forEach(([k, opts]) => {
-      const v = initRecord[k];
+      const v = storedRecord[k];
       if (v && !opts.includes(v)) out[k] = true;
     });
-    return out;
+    return w<Record<string, boolean>>("customField", out);
   });
-  const [days, setDays] = useState(initSched.days ?? "");
-  const [time, setTime] = useState(initSched.time ?? "8:00 AM");
-  const [zone, setZone] = useState(initSched.timezone ?? defaultTimezone());
+  const [days, setDays] = useState(initSched.days);
+  const [time, setTime] = useState(initSched.time);
+  const [zone, setZone] = useState(initSched.timezone);
   const [fileNote, setFileNote] = useState("");
-  const [coachOpen, setCoachOpen] = useState(false);
-  const [coachAns, setCoachAns] = useState<string[]>([]);
+  const [coachOpen, setCoachOpen] = useState(w<boolean>("coachOpen", false));
+  const [coachAns, setCoachAns] = useState<string[]>(w<string[]>("coachAns", []));
   const textRef = useRef<HTMLTextAreaElement>(null);
+
+  // Reports the working values to the draft. The mount snapshot is not reported, so opening a question never dirties the draft.
+  const workingValues = { text, otherChoice, multi, other, record, customField, days, time, zone, coachOpen, coachAns };
+  const workingJson = JSON.stringify(workingValues);
+  const reported = useRef(workingJson);
+  const report = (vals: typeof workingValues) => {
+    const j = JSON.stringify(vals);
+    if (j === reported.current) return;
+    reported.current = j;
+    p.onWorking?.(vals);
+  };
+  useEffect(() => { report(workingValues); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [workingJson]);
+  // Typed text is reported in the change event itself (synchronously), not only after the next commit.
+  const typed = (v: string) => { setText(v); report({ ...workingValues, text: v }); };
 
   const keys = kind === "text_per_source" ? p.sources : q.fields;
   const filled = (k: string) => (record[k] ?? "").trim() !== "";
@@ -189,7 +213,7 @@ export default function QuestionCard(p: Props) {
           </div>
           {otherChoice && (
             <label className="field"><span>Describe it in a few words</span>
-              <input type="text" value={text} autoFocus onChange={(e) => setText(e.target.value)} /></label>
+              <input type="text" value={text} autoFocus onChange={(e) => typed(e.target.value)} /></label>
           )}
         </>
       )}
@@ -261,7 +285,7 @@ export default function QuestionCard(p: Props) {
           value={text}
           aria-labelledby="q-prompt"
           placeholder={step.kind === "main" ? q.placeholder ?? (hasStarters ? "1. Find ...\n2. Sort by ...\n3. Draft ..." : "") : ""}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => typed(e.target.value)}
         />
       )}
 
@@ -298,7 +322,7 @@ export default function QuestionCard(p: Props) {
           {fileNote && <span>{fileNote}</span>}
         </label>
       )}
-      {kind === "date" && <input type="date" value={text} aria-labelledby="q-prompt" onChange={(e) => setText(e.target.value)} />}
+      {kind === "date" && <input type="date" value={text} aria-labelledby="q-prompt" onChange={(e) => typed(e.target.value)} />}
 
       {(kind === "text_per_source" || kind === "structured") && (
         <div className="fields">
@@ -345,7 +369,11 @@ export default function QuestionCard(p: Props) {
         {showRecommend && <button type="button" className="btn-ghost" onClick={() => p.onAssume?.(q.recommend ?? "")}>Not sure, recommend one</button>}
         {showUnsure && !showRecommend && <button type="button" className="btn-ghost" onClick={p.onUnsure}>Not sure</button>}
         {canSkip && !showUnsure && <button type="button" className="btn-ghost" onClick={p.onSkip}>Skip for now</button>}
-        <button type="submit" className="btn" disabled={!valid}>Continue</button>
+        {kind === "text_per_source" && keys.length === 0 && p.onChooseSource ? (
+          <button type="button" className="btn" onClick={p.onChooseSource}>Choose a source</button>
+        ) : (
+          <button type="submit" className="btn" disabled={!valid}>Continue</button>
+        )}
       </div>
     </form>
   );

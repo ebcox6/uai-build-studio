@@ -1,15 +1,18 @@
 import { STATUS_LABELS } from "./connectors";
 import type { BlueprintView } from "./derive";
 import { COMPONENT_LABELS, COMPONENT_ORDER } from "./labels";
+import { demoLine } from "../config/features";
 
 const CONF_LABEL: Record<string, string> = { confirmed: "Confirmed", inferred: "From your answers", missing: "Not set yet" };
 
 interface Props {
   view: BlueprintView | null; editable: boolean; onEdit: (qid: string) => void;
   path?: { label: string; provisional: boolean } | null;
+  demo?: boolean;
 }
 
-export default function BlueprintPanel({ view, editable, onEdit, path }: Props) {
+export default function BlueprintPanel({ view, editable, onEdit, path, demo = false }: Props) {
+  const line = (s: string) => (demo ? demoLine(s) : s);
   if (!view) return <p className="muted">Your blueprint builds here as you answer.</p>;
   const hits = new Map(view.components.map((c) => [c.kind, c.reason]));
   return (
@@ -73,13 +76,13 @@ export default function BlueprintPanel({ view, editable, onEdit, path }: Props) 
         <>
           <h3 className="sub">Sensitive information</h3>
           <div className="chips">{view.sensitivity.map((s) => <span key={s} className="badge warn">{s}</span>)}</div>
-          {view.governance.length > 0 && <ul className="reasons">{view.governance.map((g) => <li key={g}>{g}</li>)}</ul>}
+          {view.governance.length > 0 && <ul className="reasons">{view.governance.map((g) => <li key={g}>{line(g)}</li>)}</ul>}
         </>
       )}
 
       <h3 className="sub">Open questions</h3>
       {view.openQuestions.length > 0
-        ? <ul className="open-q">{view.openQuestions.map((q) => <li key={q}>{q}</li>)}</ul>
+        ? <ul className="open-q">{view.openQuestions.map((q) => <li key={q}>{line(q)}</li>)}</ul>
         : <p className="muted small">None so far.</p>}
 
       <h3 className="sub">Build path</h3>

@@ -1,17 +1,25 @@
 import type { Blueprint } from "../../schema/blueprint";
-import { skillMarkdown, triggerPhrase } from "./skill";
+import { teamsIntentForBlueprint, teamsRules } from "../blueprint/teams";
+import { goalLine, scheduleLine, skillMarkdown, triggerPhrase } from "./skill";
 
 export interface GuideStep { title: string; detail: string; copy?: string; copyLabel?: string; }
 
 export function promptText(bp: Blueprint): string {
-  const parts: string[] = [`Help me with this: ${bp.task}.`];
+  const parts: string[] = [goalLine(bp.task)];
+  const sched = scheduleLine(bp);
+  if (sched) parts.push(`Schedule: ${sched}.`);
   if (bp.inputs.length) parts.push("", "Use this information:", ...bp.inputs.map((i) => `- ${i.system}${i.scope ? ` (${i.scope})` : ""}`));
   if (bp.process.steps.length) parts.push("", "Do this:", ...bp.process.steps.map((s, i) => `${i + 1}. ${s}`));
   if (bp.process.rules.length) parts.push("", "What matters most:", ...bp.process.rules.map((r) => `- ${r.then}`));
+  const intent = teamsIntentForBlueprint(bp);
+  const teams = teamsRules(intent);
   parts.push("",
-    `Give me: ${bp.output.format || "a clear result"}${bp.output.audience ? `, written for ${bp.output.audience}` : ""}${bp.output.length ? `, ${bp.output.length}` : ""}.`,
+    intent.draft ? "Give me: a Teams message draft, shown in the chat."
+      : `Give me: ${bp.output.format || "a clear result"}${bp.output.audience ? `, written for ${bp.output.audience}` : ""}${bp.output.length ? `, ${bp.output.length}` : ""}.`,
     "If anything is missing or unclear, list it at the end instead of guessing.");
-  if (bp.actions.level !== "write") parts.push("Do not send, post or change anything. Prepare it for me to review.");
+  parts.push(...teams);
+  if (bp.actions.level === "read") parts.push("Read only. Do not change anything in any system.");
+  else if (bp.actions.level !== "write") parts.push("Do not send, post or change anything. Prepare it for me to review.");
   if (bp.acceptanceTest.example) parts.push("", `A good result looks like this: ${bp.acceptanceTest.example}`);
   return parts.join("\n");
 }

@@ -21,7 +21,8 @@ const rec = (a?: Answer): Record<string, string> => (a && typeof a === "object" 
 const withMore = (main: string, more?: string) => (more ? `${main}\n\nMore detail: ${more}` : main);
 
 export function splitSteps(text: string): string[] {
-  return text.split(/\n+|(?<=\.)\s+|;\s*/).map((s) => s.replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim()).filter((s) => s.length > 2);
+  // Do not split after abbreviations such as "a.m.", "p.m.", "e.g." or "i.e."
+  return text.split(/\n+|(?<!\b(?:[aApP]\.[mM]|[eEiI]\.[gG]|[eEiI]\.[eE])\.)(?<=\.)\s+|;\s*/).map((s) => s.replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim()).filter((s) => s.length > 2);
 }
 
 function scheduleFrom(raw?: string) {
@@ -66,7 +67,9 @@ export function toBlueprint(d: StudioDraft, view: BlueprintView, user: UaiUser, 
         ? { kind: "on_change", changeSource: d.branches.q04 }
         : { kind: "on_demand" },
     inputs: view.sources.map((s) => ({
-      system: s.name, scope: s.scope ?? "", shape,
+      system: s.name,
+      scope: d.followUps.q06 ? [s.scope, `More detail: ${d.followUps.q06.trim()}`].filter(Boolean).join("; ") : s.scope ?? "",
+      shape,
       connector: s.status === "not_needed" ? "connected" : s.status,
       source: s.status === "not_needed" ? "No connector needed" : s.note,
     })),

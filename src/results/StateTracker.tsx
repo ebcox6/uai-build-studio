@@ -14,9 +14,10 @@ interface Props {
   opsReady: boolean;
   selfManaged: boolean;
   onMark?: (state: CompletionState, note: string) => void;
+  demo?: boolean;
 }
 
-export default function StateTracker({ marks, opsReady, selfManaged, onMark }: Props) {
+export default function StateTracker({ marks, opsReady, selfManaged, onMark, demo = false }: Props) {
   const [note, setNote] = useState("");
   const effective: StateMark[] = [...marks];
   const has = (s: CompletionState) => effective.some((m) => m.state === s);
@@ -58,7 +59,9 @@ export default function StateTracker({ marks, opsReady, selfManaged, onMark }: P
       {!next ? (
         <p className="small">Active. There is nothing left to set up.</p>
       ) : !selfManaged ? (
-        <p className="small muted">The i-Tech team moves this forward and records each step. You'll see it under My requests.</p>
+        <p className="small muted">{demo
+          ? "Demo: nothing moves forward on its own. Saved requests stay in this browser, and no one will follow up."
+          : "The i-Tech team moves this forward and records each step. You'll see it under My requests."}</p>
       ) : next === "connected" ? (
         <p className="small">Not connected yet. Connect the apps marked "Supported after connecting" above, or send it to the i-Tech team for the items they need to check.</p>
       ) : ask && onMark ? (

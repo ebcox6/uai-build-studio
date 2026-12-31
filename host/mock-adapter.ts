@@ -24,8 +24,8 @@ const QUEUE_KEY = "uai-build-studio:queue";
 function readJson<T>(key: string): T | null {
   try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : null; } catch { return null; }
 }
-function writeJson(key: string, value: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* in-memory only */ }
+function writeJson(key: string, value: unknown): boolean {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 
 const queue: QueueItem[] = readJson<QueueItem[]>(QUEUE_KEY) ?? [];
@@ -52,8 +52,12 @@ export const mockAdapter: HostAdapter = {
     const last = messages[messages.length - 1]?.content ?? "";
     return { ok: true, text: JSON.stringify({ mock: true, echo: last.slice(0, 200) }) };
   },
-  async listConnectedApps() { return [{ app: "m365", name: "Microsoft 365", connected: true }]; },
-  async saveDraft(d) { memDraft = d; writeJson(DRAFT_KEY, d); },
+  async listConnectedApps() { return []; },
+  async saveDraft(d) {
+    const prev = memDraft;
+    memDraft = d;
+    if (!writeJson(DRAFT_KEY, d)) { memDraft = prev; throw new Error("The draft could not be saved in this browser."); }
+  },
   async loadDraft() { return readJson<StudioDraft>(DRAFT_KEY) ?? memDraft; },
   async clearDraft() {
     memDraft = null;
@@ -62,11 +66,16 @@ export const mockAdapter: HostAdapter = {
   async submitRequest({ kind, blueprint, internal }) {
     seq += 1;
     const id = `BS-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`;
-    queue.push({
+    const item: QueueItem = {
       id, kind, status: "New", blueprint, submittedAt: now(), updatedAt: now(),
       messages: [], internal, history: [{ at: now(), by: user.email, change: "Submitted" }],
-    });
-    persist();
+    };
+    queue.push(item);
+    if (!writeJson(QUEUE_KEY, queue)) {
+      queue.splice(queue.indexOf(item), 1);
+      seq -= 1;
+      throw new Error("The request could not be saved in this browser. Nothing was submitted.");
+    }
     console.info(`[mock] notify i-Tech admins: ${id}`);
     return { id };
   },

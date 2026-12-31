@@ -62,3 +62,49 @@ export function parseSchedule(s: string): { days?: string; time?: string; timezo
   const timezone = TIMEZONES.find((z) => s.endsWith(z.label))?.label;
   return { days, time, timezone };
 }
+
+// Reads the time and zone a person wrote in their goal, e.g. "Every Monday at 9 a.m. Eastern" or "2:30 pm CT".
+// Returns only what it can match exactly to the dropdown choices; anything else is left out so the default stays.
+// Words match in any case; abbreviations must be upper case so "et al." is not read as Eastern.
+const ZONE_PATTERNS: { label: string; words: RegExp; abbr: RegExp }[] = [
+  { label: "Eastern Time (ET)", words: /\beastern\b/i, abbr: /\b(?:ET|EST|EDT)\b/ },
+  { label: "Central Time (CT)", words: /\bcentral\b/i, abbr: /\b(?:CT|CST|CDT)\b/ },
+  { label: "Arizona (MST, no daylight saving)", words: /\barizona\b/i, abbr: /(?!)/ },
+  { label: "Mountain Time (MT)", words: /\bmountain\b/i, abbr: /\b(?:MT|MST|MDT)\b/ },
+  { label: "Pacific Time (PT)", words: /\bpacific\b/i, abbr: /\b(?:PT|PST|PDT)\b/ },
+  { label: "Alaska Time (AKT)", words: /\balaska\b/i, abbr: /\b(?:AKT|AKST|AKDT)\b/ },
+  { label: "Hawaii Time (HT)", words: /\bhawaii\b/i, abbr: /\b(?:HT|HST)\b/ },
+];
+
+export function parseGoalTime(goal: string): string | undefined {
+  if (!goal) return undefined;
+  if (/\bnoon\b/i.test(goal)) return "12:00 PM";
+  if (/\bmidnight\b/i.test(goal)) return "12:00 AM";
+  const m = goal.match(/(?<![\d:.])(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])/i);
+  if (!m) return undefined;
+  const mm = m[2] ?? "00";
+  const t = `${Number(m[1])}:${mm} ${m[3].toLowerCase().startsWith("p") ? "PM" : "AM"}`;
+  return SCHEDULE_TIMES.includes(t) ? t : undefined;
+}
+
+export function parseGoalZone(goal: string): string | undefined {
+  if (!goal) return undefined;
+  let best: { label: string; at: number } | undefined;
+  for (const z of ZONE_PATTERNS) {
+    for (const rx of [z.words, z.abbr]) {
+      const hit = rx.exec(goal);
+      if (hit && (!best || hit.index < best.at)) best = { label: z.label, at: hit.index };
+    }
+  }
+  return best?.label;
+}
+
+// The schedule prefill: a saved answer wins, then what the goal states, then the defaults (8:00 AM, the user's zone).
+export function schedulePrefill(storedText: string, goal: string): { days: string; time: string; timezone: string } {
+  const stored = parseSchedule(storedText);
+  return {
+    days: stored.days ?? "",
+    time: stored.time ?? parseGoalTime(goal) ?? "8:00 AM",
+    timezone: stored.timezone ?? parseGoalZone(goal) ?? defaultTimezone(),
+  };
+}

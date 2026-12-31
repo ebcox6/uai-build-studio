@@ -12,7 +12,10 @@ export const NUMBER_FIELDS: string[] = [];
 export const OPTIONAL_FIELDS = ["length"];
 
 const MAKE_CHANGES = "Make changes (send, update or create records)";
-const LIGHT_SOURCES = ["Files I upload", "The web"];
+const PASTE_SOURCE = "Text I paste in chat";
+const LIGHT_SOURCES = ["Files I upload", "The web", PASTE_SOURCE];
+const SCHEDULE_LEAD_RE = /^\s*(every|each|daily|weekly|on|at|when|after)\b/i;
+const REFERS_BACK_RE = /\b(it|them|those|these|the (summary|result|list|draft|report|digest))\b/i;
 const DEEP_SENSITIVE = ["Student", "HR or personnel", "Health"];
 const RANK: Record<Depth, number> = { light: 0, standard: 1, deep: 2 };
 const UNSURE_RE = /^\s*(i\s*(do\s*n[o']?t|dont)\s*know|idk|not\s*sure( yet)?|unsure|no\s*idea|n\/?a|\?+)\s*[.!]?\s*$/i;
@@ -76,9 +79,15 @@ export function branchFor(q: Question, a?: Answer): string | undefined {
 // Splits "draft posts, reply to comments and track performance" into separate build ideas.
 export function splitIdeas(text: string): string[] {
   if (!text) return [];
-  const parts = text.split(SPLIT_RE)
+  let parts = text.split(SPLIT_RE)
     .map((s) => s.trim().replace(/^(and|also|plus)\s+/i, "").replace(/[.,;]+$/, ""))
-    .filter((s) => s.split(/\s+/).length >= 3);
+    .filter((s) => s.split(/\s+/).length >= 2);
+  // A leading schedule or trigger ("Every Monday at 9 a.m.") belongs with its action, not on its own.
+  if (parts.length >= 2 && SCHEDULE_LEAD_RE.test(parts[0]) && !new RegExp(`\\b${ACTION}`, "i").test(parts[0])) {
+    parts = [`${parts[0]}, ${parts[1]}`, ...parts.slice(2)];
+  }
+  // If a later part refers back to something earlier, the parts cannot stand alone: keep them together.
+  if (parts.slice(1).some((p) => REFERS_BACK_RE.test(p))) return [];
   return parts.length >= 2 ? parts.slice(0, 5) : [];
 }
 
@@ -96,7 +105,13 @@ export function depthOf(d: StudioDraft): Depth {
   return lightTrig && lightSrc && lightAct ? "light" : "standard";
 }
 
-export const inScope = (q: Question, d: StudioDraft) => RANK[q.depth] <= RANK[depthOf(d)];
+// Sources the user will be asked about in per-source questions. Pasted text is not a source to fetch.
+export function scopedSources(d: StudioDraft): string[] {
+  return sourcesFrom(d).filter((s) => s !== PASTE_SOURCE);
+}
+
+export const inScope = (q: Question, d: StudioDraft) =>
+  (q.input !== "text_per_source" || scopedSources(d).length > 0) && RANK[q.depth] <= RANK[depthOf(d)];
 const isDone = (q: Question, d: StudioDraft) => d.answers[q.id] !== undefined || d.skipped.includes(`${q.id}:main`);
 const nextInScope = (qs: Question[], from: number, d: StudioDraft) => qs.slice(from).find((x) => inScope(x, d));
 const pendingBefore = (qs: Question[], end: number, d: StudioDraft) => qs.slice(0, end).find((x) => inScope(x, d) && !isDone(x, d));
@@ -179,6 +194,9 @@ export function submit(d: StudioDraft, value: Answer | null, qs: Question[], mod
     unknowns: (d.unknowns ?? []).filter((k) => k !== key), assumed: (d.assumed ?? []).filter((k) => k !== key),
     updatedAt: new Date().toISOString(),
   };
+  const working = { ...(d.working ?? {}) };
+  delete working[key];
+  next.working = working;
 
   if (step.kind === "checkpoint") {
     if (!confirmed.includes(step.qid)) confirmed.push(step.qid);

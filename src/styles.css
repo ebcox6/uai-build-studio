@@ -8,7 +8,7 @@ h2 { font-size:20px; }
 .app { min-height:100%; display:flex; flex-direction:column; }
 .topbar { background:#fff; display:flex; align-items:center; gap:24px; padding:10px 24px; flex-wrap:wrap; border-bottom:3px solid var(--navy); }
 .brand { display:flex; align-items:center; gap:12px; white-space:nowrap; }
-.brand-logo { height:40px; width:auto; display:block; }
+.brand-logo { height:48px; width:auto; display:block; }
 .brand-name { font-family:var(--heading); font-size:20px; font-weight:700; color:var(--navy); padding-left:12px; border-left:2px solid var(--line); }
 .tabs { display:flex; gap:4px; flex:1; }
 .tab { background:transparent; border:0; color:var(--navy); font:600 15px var(--body); padding:8px 14px; border-bottom:3px solid transparent; cursor:pointer; }
@@ -164,3 +164,7 @@ details.examples > summary { cursor:pointer; color:var(--blue); font-weight:600;
 .mic.on { background:#fde8e8; border-color:#c0392b; color:#7a1010; }
 .coach { background:var(--row); border-left:4px solid var(--blue); border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:10px; }
 .brand-logo { border-radius:6px; }
+
+/* Step 1, zip 1 */
+.review-block { border-left:4px solid var(--orange); }
+.review-block ul { margin:6px 0 0 18px; padding:0; }

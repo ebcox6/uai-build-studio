@@ -4,6 +4,7 @@ import { resolveHost, type HostMode } from "./host";
 import DesignView from "./views/DesignView";
 import MyRequestsView from "./views/MyRequestsView";
 import QueueView from "./views/QueueView";
+import { isDemoEnv } from "./config/features";
 
 type Tab = "design" | "mine" | "queue";
 const LOGO = `${import.meta.env.BASE_URL}uai-logo.png`;
@@ -69,8 +70,8 @@ export default function App() {
       {error && <div className="error">{error}</div>}
       <main className="content">
         {tab === "design" && <DesignView user={user} host={host} onOpenRequests={() => setTab("mine")} />}
-        {tab === "mine" && <MyRequestsView host={host} />}
-        {tab === "queue" && user?.isItechAdmin && <QueueView host={host} />}
+        {tab === "mine" && <MyRequestsView host={host} demo={isDemoEnv(user?.userId)} />}
+        {tab === "queue" && user?.isItechAdmin && <QueueView host={host} demo={isDemoEnv(user?.userId)} />}
       </main>
       <footer className="footer">i-Tech Support · UAi Build Studio · Version 0.9 (Parts 1 to 4 of 6)</footer>
     </div>

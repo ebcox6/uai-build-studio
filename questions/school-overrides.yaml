@@ -17,7 +17,7 @@ overrides:
   q05:
     options: ["Outlook email", "Calendar", "OneDrive or SharePoint files", "Teams",
               "Student information system", "Learning management system",
-              "Files I upload", "The web", "Something else"]
+              "Text I paste in chat", "Files I upload", "The web", "Something else"]
   q12:
     help: "Student information includes names, grades, attendance, discipline records, and IEP or 504 details."
 

@@ -6,7 +6,7 @@ import { displayAnswer } from "./engine";
 
 interface Props {
   qid: string; draft: StudioDraft; questions: Question[]; view: BlueprintView; canBack: boolean;
-  onConfirm: () => void; onEdit: (qid: string) => void; onBack: () => void;
+  onConfirm: () => void; onEdit: (qid: string) => void; onBack: () => void; demo?: boolean;
 }
 
 // One check before the result. It shows how Build Studio understood each answer, not just the answer.
@@ -14,13 +14,15 @@ export default function Checkpoint(p: Props) {
   const v = p.view;
   const f = (id: string) => v.flow.find((b) => b.id === id);
   const join = (xs: Array<string | undefined>, sep: string) => xs.filter(Boolean).join(sep);
+  const sourcesOpen = p.draft.answers.q05 === undefined || (p.draft.unknowns ?? []).includes("q05:main");
   const rows: Array<{ label: string; text: string; qid: string }> = [
     { label: "What it's for", text: v.title ?? "Not set", qid: "q01" },
     { label: "What gets easier", text: v.outcome ?? "Not set", qid: "q02" },
     { label: "When it runs", text: join([f("trigger")?.text, ...(f("trigger")?.details ?? [])], ": ") || "Not set", qid: "q04" },
     {
       label: "How it gets the information",
-      text: v.sources.length ? v.sources.map((s) => `${s.name} (${STATUS_LABELS[s.status]})`).join("; ") : "Only what you paste or upload",
+      text: sourcesOpen ? "Not decided yet"
+        : v.sources.length ? v.sources.map((s) => `${s.name} (${STATUS_LABELS[s.status]})`).join("; ") : "Only what you paste or upload",
       qid: "q05",
     },
     { label: "What it does", text: f("steps")?.text ?? "Not set", qid: "q07" },
@@ -47,7 +49,7 @@ export default function Checkpoint(p: Props) {
           </div>
         ))}
       </dl>
-      {unsure.length > 0 && <p className="small"><strong>You weren't sure about:</strong> {unsure.join(", ")}. The i-Tech team will help decide.</p>}
+      {unsure.length > 0 && <p className="small"><strong>You weren't sure about:</strong> {unsure.join(", ")}. {p.demo ? "Nothing is sent to i-Tech in this demo, so decide with what you have now." : "The i-Tech team will help decide."}</p>}
       {assumed.length > 0 && <p className="small"><strong>Recommended for you:</strong> {assumed.join("; ")}.</p>}
       {(p.draft.later ?? []).length > 0 && <p className="small"><strong>Saved to design next:</strong> {(p.draft.later ?? []).join("; ")}.</p>}
       <div className="actions">

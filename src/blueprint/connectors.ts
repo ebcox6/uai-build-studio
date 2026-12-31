@@ -36,6 +36,7 @@ function isConnected(key: string, apps: ConnectedApp[]): boolean {
 }
 
 export function resolveSource(name: string, scope: string | undefined, apps: ConnectedApp[]): { status: SourceStatus; note?: string } {
+  if (name === "Text I paste in chat") return { status: "not_needed", note: "You paste it into the chat when you use it." };
   if (name === "Files I upload") return { status: "not_needed", note: "You attach the files when you use it." };
   const key = REGISTRY_KEY[name];
   if (!key) return { status: "unknown", note: "Not in our connector list yet. The i-Tech team will research it." };

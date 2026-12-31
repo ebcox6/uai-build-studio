@@ -7,6 +7,7 @@ const BY_SOURCE: Record<string, string[]> = {
   ConnectWise: ["Ticket number", "Client", "Status", "Priority", "Assigned to", "Due date"],
   Acumatica: ["Customer or vendor", "Document number", "Amount", "Due date", "Status"],
   "Files I upload": ["File name", "Headings or sections", "Tables", "Dates", "Names"],
+  "Text I paste in chat": ["Names", "Dates", "Amounts", "Key facts", "Notes or comments"],
   "The web": ["Page title", "Web address", "Publish date", "Key facts"],
 };
 
